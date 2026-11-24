@@ -34,79 +34,113 @@ import math as math
 #this function calculates all the terms needed for pearson correlation
 #FUNCTION: calc_pearson_terms(pa_df, gene_names), returns E_i (dict gene:# species containing gene) N is total # of species
 #Cij_df contains number of species containing both genes i and j
-def calc_pearson_terms(out_directory, pa_df, gene_names):
- 
+def calc_pearson_terms(pa_df, gene_names, 
+                       out_directory=None, verbose=False):
+    """
 
-    ## E_g is a pd.Series(gene:number of samples containing gene)
+    Parameters
+    ----------
+    pa_df : pandas.DataFrame
+        Data frame with the presence/absence of genes,
+        with N samples as rows, and G genes as columns. 
+    gene_names : list
+        List with the name of the genes to consider in the analysis.
+    out_directory : str, optional
+        Directory to save the output dataframes as csv files. 
+        The default is None.
+    verbose : bool, optional
+        Whether you want to receive info on the progress of the script. 
+        The default is False.
+
+    Returns
+    -------
+    E_g : pandas.Series
+        Series with the number of total samples with the presence of each gene.
+        The index are the genes to consider in the analysis.
+    Cij_df : pandas.DataFrame
+        DataFrame counting the samples with the presence of each pair of genes
+        simultaneously.
+    N : int
+        Total number of samples in the dataset.
+
+    """
+    if verbose:
+        print("Computing co-ocurrence counts, this takes about 30s...\n")
     E_g = pa_df.sum(axis=0)
-        
-    N = len(pa_df.index) #number of samples
+
+    N = len(pa_df)
     
-    ## Cij = Number of samples containing both i and j. 
     Cij_df = pd.DataFrame([], index=gene_names, columns=gene_names)
-    ## ******** I changed the logic of all this operation to make
-    ## ******** it a bit more efficient... the result is the same as the original
-    ## ******** implementation
-    for i in range(1,len(gene_names)):
+    for i in range(len(gene_names)):
         g1 = gene_names[i]
         for j in range(1+gene_names.index(g1),len(gene_names)):
             g2 = gene_names[j]
             Cij_df.loc[g1,g2] = sum((pa_df[g1]==1) & (pa_df[g2]==1))    
-    
-    # write Cij_df to disk
-    cij_dir=os.path.join(out_directory,'GeneCoOcurrance_outputs','gene_co-occurrence_count.csv')
-    Cij_df.to_csv(cij_dir)
-    print("Wrote 'Cij_df.csv' aka # species with both gene 'i' & gene 'j' to '{}".format(cij_dir + '\n')) 
-    # Debug print(Cij, index, df.loc[index, "species"]) 
-    
-    return E_g, N, Cij_df
+    Cij_df = Cij_df.fillna(0)
 
-########################################################################################################################
-#this function calculates pearson correlation values
-#FUNCTION: pearson_corr_calc(flag_values, pa_df, gene_names, E_i, N, Cij_df), returns Cij_df (matrix of pearson correlations)
-def pearson_corr_calc(flag_values, pa_df, gene_names, E_i, N, Cij_df):
-    #Rij = Pearson Correlation Values of gene i to j. stored in Rij_df
-    Rij_df = pd.DataFrame(index=gene_names, columns=gene_names, dtype = float)
+    Cij_df = Cij_df + Cij_df.T + np.diag(E_g)
 
-    # Calculate all Rij permutations. Move through Cij _df columns L to R, stopping at each column to 
-    # calculate current column in relationship to following columns.
-        # Loop through all columns except last
-    for column_index, column_name in enumerate(gene_names[0:-1]):
-        print(column_name)
-        # Loop through all columns to the right of current column (column_index), so column_index + 1 = column to right
-        for column_to_right_index, column_to_right_name in enumerate(gene_names[column_index+1:]):
-            current_Cij = Cij_df.loc[column_name, column_to_right_name]
-            current_E_i = E_i[column_name]
-            current_E_j = E_i[column_to_right_name]
-            Rij_df.at[column_name, column_to_right_name] = ((current_Cij * N) - (current_E_i * current_E_j)) / (
-                    math.sqrt(current_E_i) * math.sqrt(current_E_j) * math.sqrt(N-current_E_i) * math.sqrt(N-current_E_j))
-    # write Rij_df to disk
-    rij_triangle_dir=os.path.join(flag_values['output'],'02_correlation','Rij_df_triangle.csv')
-    Rij_df.to_csv(rij_triangle_dir)
-    print("->Wrote 'Rij_df_triangle.csv' aka Pearson Correlations to '{}".format(rij_triangle_dir + '\n'))
-            
-    # Convert Rij_df from a triangle matrix into a symmetrical matrix. We need this to create our inverse matrix later.
-    for column in gene_names:
-        for row in gene_names:
-            # Create main diagonal of 0's
-            if column == row:
-                Rij_df.loc[column, row]=1
-            # Transpose rows/columns with columns/rows to fill in bottom triangles
-            else:
-                Rij_df.loc[row, column] = Rij_df.loc[column, row]
-    # write Rij_df symmetrical to disk
-    rij_sym_dir=os.path.join(flag_values['output'], '02_correlation', 'Rij_df_symmetrical.csv')
-    Rij_df.to_csv(rij_sym_dir)
-    print("->Wrote 'Rij_df_symmetrical.csv' to '{}".format(rij_sym_dir + '\n'))
+    if not out_directory is None:
+        # save Cij_df to the out_directory as a csv file
+        dir_dumi = os.path.join(out_directory,'GeneCoOcurrance_outputs')
+        cij_dir=os.path.join(dir_dumi,'gene_co-occurrence_count.csv')
+        
+        Cij_df.to_csv(cij_dir)
+        if verbose:
+            print(f"The gene co-occurrence count (Cij_df) was saved at:\n '{cij_dir}\n")  
     
-    # Create inverse matrix from symmetrical Rij matrix
-    Rij_inverse_df = pd.DataFrame(np.linalg.pinv(Rij_df.values), Rij_df.columns, Rij_df.index)
+    return E_g, Cij_df, N
 
-    # write Rij_inverse_df to disk
-    Rij_inverse_dir=os.path.join(flag_values['output'],'02_correlation','Rij_inverse_df.csv')
-    Rij_inverse_df.to_csv(Rij_inverse_dir)
-    print("->Wrote 'Rij_inverse_df.csv' to '{}".format(Rij_inverse_dir + '\n'))
+def phi_coefficient(E_g, Cij_df, N, gene_names):
+    """
+    computes the phi coefficient as 
+    phi_coeficient_ij = ______(̲N̲*̲C̲i̲j̲ ̲-̲ ̲E̲i̲*̲E̲j̲)̲______
+                         sqrt(Ei*Ej*(N-Ei)*(N-Ej))
+    with
+        N: Total samples
+        Ei: Total occurrances of i-th gene
+        Ej: Total occurrances of j-th gene
+        Cij: Total co-occurrances of i-th and j-th genes
     
-    # Verify matrix multiplication results in the identity matrix.
-#    identify_matrix_test = Rij_inverse_df.dot(Rij_df)
-    return Rij_inverse_df
+        Parameters
+    ----------
+    E_g : pandas.Series
+        Series with the number of total samples with the presence of each gene.
+        The index are the genes to consider in the analysis.
+    Cij_df : pandas.DataFrame
+        DataFrame counting the samples with the presence of each pair of genes
+        simultaneously.
+    N : int
+        Total number of samples in the dataset.
+
+    Returns
+    -------
+    phi : pandas.DataFrame
+        phi-correlation score for each pair of samples.
+    phi_inv : pandas.DataFrame
+        Inverse (or pseudo-inverse when rank(phy)<|genes|) of phi.
+    """
+
+    NCij = N*Cij_df.values
+    EiEj = np.outer(E_g.values,E_g.values.T)
+    N_Ei = N - np.tile(E_g.values[:, None], (1, len(E_g)))
+    N_Ej = N - np.tile(E_g.values[:, None], (1, len(E_g))).T
+
+    phi = (NCij - EiEj) / np.sqrt(EiEj*N_Ei*N_Ej)
+    phi_df = pd.DataFrame(phi,index=gene_names,columns=gene_names, dtype=float)
+
+    ## calculate the inverse/pseudoinverse
+    rank = np.linalg.matrix_rank(phi)
+    if rank < len(phi):
+        print("***Warning***")
+        print(f"The correlation matrix has {len(phi)} variables, and {rank} rank...")
+        print("so, it is a singular matrix and the pseudoinverse will be computed for the partial correlation analysis")
+        print("linear dependency might caused mathematical inestability in the computed scores...")
+
+    phi_inv = np.linalg.pinv(phi)
+
+    phi_inv_df = pd.DataFrame(phi_inv,index=gene_names,columns=gene_names, dtype=float)
+
+    return phi_df, phi_inv_df
+
+
