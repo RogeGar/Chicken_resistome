@@ -4,7 +4,7 @@
 @author:
 jesus.rogelio_garcia.aguirre@kcl.ac.uk
 
-The functions in this script were taken from:
+The functions in this script are a reimplementation from:
 in https://github.com/clinte14/GeneCoOccurrence
 
 An example of a paper that used the methods in that package is:
@@ -13,10 +13,10 @@ https://doi.org/10.1038/s41564-022-01162-4
 I had to recreate the functions since the package was developed
 for linux/mac, and I cannot set the necessary paths to use it on 
 a windows machine given I don't have admin rights. So, I instead
-took the functions that are needed for the analysis to perform
-on the chicken resistome. I also used this as an oportunity to 
-add a couple of mechanisms to improve the reliability of the results
-given the characteristics of the analysed data... 
+reimplemented the functions that are needed for the analysis
+on the chicken resistome. I Changed the implementation to make the
+functions faster and cleaner, but the logic remains the same...
+I tested with both verson and they deliver same results. 
 """
 
 import os
@@ -24,17 +24,13 @@ import numpy as np
 import pandas as pd
 import math as math
 
-## Again, the following code was taken from:
+## Again, the following code is a reimplementation of:
 ## https://github.com/clinte14/GeneCoOccurrence
 ## all credit goes to the authors of that repository.
-## I just changed a couple of things to make the functions
-## compatible with my pipeline
 
 ########################################################################################################################
-#this function calculates all the terms needed for pearson correlation
-#FUNCTION: calc_pearson_terms(pa_df, gene_names), returns E_i (dict gene:# species containing gene) N is total # of species
-#Cij_df contains number of species containing both genes i and j
-def calc_pearson_terms(pa_df, gene_names, 
+
+def calc_dumi_terms(pa_df, gene_names, 
                        out_directory=None, verbose=False):
     """
 
