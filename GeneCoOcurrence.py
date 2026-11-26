@@ -5,7 +5,7 @@
 jesus.rogelio_garcia.aguirre@kcl.ac.uk
 
 The functions in this script are a reimplementation from:
-in https://github.com/clinte14/GeneCoOccurrence
+https://github.com/clinte14/GeneCoOccurrence
 
 An example of a paper that used the methods in that package is:
 https://doi.org/10.1038/s41564-022-01162-4
@@ -14,9 +14,9 @@ I had to recreate the functions since the package was developed
 for linux/mac, and I cannot set the necessary paths to use it on 
 a windows machine given I don't have admin rights. So, I instead
 reimplemented the functions that are needed for the analysis
-on the chicken resistome. I Changed the implementation to make the
-functions faster and cleaner, but the logic remains the same...
-I tested with both verson and they deliver same results. 
+on the chicken resistome. I Changed the original implementation to 
+make the functions faster and cleaner, but the logic remains the same...
+I tested with both versions and they deliver same results. 
 """
 
 import os

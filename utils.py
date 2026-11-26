@@ -18,7 +18,7 @@ def norm(v):
     return (v-v.min())/(v.max()-v.min()+1e-10)
 
 def standardisation(v):
-    return (v-v.mean())/v.std()
+    return (v-v.mean())/(v.std()+1e-10)
 
 
 ##*********************************************************

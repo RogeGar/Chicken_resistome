@@ -86,6 +86,13 @@ if __name__ == "__main__":
     ## looking for the prevalence of ARGs accross the time points
 
     t_points = sorted([t for t in metadata["Timepoint"].unique()])
+    ## get the index for the samples per t_point
+    idx_per_t = {}
+    for t in t_points:
+        dumi = list([idx for idx in metadata[metadata["Timepoint"]==t].index if idx in ARGs_presence.index])
+        idx_per_t.update({t : dumi})
+    
+
     ARGs = ARGs_presence.columns
     ocurrances = pd.DataFrame(np.zeros((len(ARGs_presence.columns),len(t_points))),
                             index = ARGs, columns=t_points)
@@ -113,13 +120,23 @@ if __name__ == "__main__":
     for g in ARGs:
         assert ARGs_presence.loc[instances,g].sum()==ocurrances.loc[g].sum(), f"{g} count is not consistence in the ocurrances matrix and the raw data."
 
+    ## I am renaiming this from prevalence to relative_gene_frequency
+    ## since the name is missleading
+    relative_gene_frequency_by_time = ocurrances.copy()
+    relative_gene_frequency_by_gene = ocurrances.copy()
+    for t in t_points:
+        relative_gene_frequency_by_time[t] = relative_gene_frequency_by_time[t] / relative_gene_frequency_by_time[t].values.sum()
+    for g in ARGs:
+        relative_gene_frequency_by_gene.loc[g] = relative_gene_frequency_by_gene.loc[g] / relative_gene_frequency_by_gene.loc[g].values.sum()
 
+    ## computing actual prevalence
+    
     prevalence_by_time = ocurrances.copy()
     prevalence_by_gene = ocurrances.copy()
     for t in t_points:
-        prevalence_by_time[t] = prevalence_by_time[t] / prevalence_by_time[t].values.sum()
+        relative_gene_frequency_by_time[t] = relative_gene_frequency_by_time[t] / len(idx_per_t[t])
     for g in ARGs:
-        prevalence_by_gene.loc[g] = prevalence_by_gene.loc[g] / prevalence_by_gene.loc[g].values.sum()
+        relative_gene_frequency_by_gene.loc[g] = relative_gene_frequency_by_gene.loc[g] / relative_gene_frequency_by_gene.loc[g].values.sum()
 
     ## euclidean distance matrix
     print("Computing euclidean distance. This takes a minute...\n")
@@ -225,7 +242,7 @@ if __name__ == "__main__":
 
     ##*************************************************
     ## testing for significance in longitudinal changes
-    ## ************************************************
+    ##*************************************************
     print("Running statistical (chi-squared) analyses.\n This step takes a few minutes.")
     change_statistic_and_P = pd.DataFrame([],columns=["statistic","P-value"],index=ARGs)
     for g in ARGs:
