@@ -151,7 +151,7 @@ if __name__ == "__main__":
     prevalence_by_time_std = pd.DataFrame(dumi_std,index=ARGs,columns=t_points)
     del dumi_std
 
-    # skfuzzy expects (features, samples), so (timepoints, genes)
+    ## skfuzzy expects (features, samples), so (timepoints, genes)
     dumi_fuzzy = prevalence_by_time_std.values.T
     ## try different number of centers and pick the best
     ## using the max fuzzy partition coefficient (FPC)
@@ -170,6 +170,13 @@ if __name__ == "__main__":
     ## I tested it and it is not convincing. I chose another
     ## value based on literature and experimentation
     m = 1.8 #1 + ((148/N)+22.05)/(np.sqrt(D)) + ((12.33/N)+0.243)*D**(-0.0406*np.emath.log(N)-0.1134)
+    
+    ## I am going to explore the following methods to choose the optimal
+    ## number of centers:
+    ## - Xie–Beni index (XB) -> Low XB = generally better clustering
+    ## - Fuzzy Partition Coefficient (FPC) ->  High FPC = better, tends to favour less centres
+    ## - Partition Entropy (PE) -> 
+
     for c in centers:
 
         cntr, u, u0, d, jm, p, fpc = fuzz.cluster.cmeans(

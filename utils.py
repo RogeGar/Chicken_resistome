@@ -21,6 +21,63 @@ def norm(v):
 def standardisation(v):
     return (v-v.mean())/(v.std()+1e-10)
 
+##*********************************************************
+##************Fuzzy clustering metrics*********************
+##*********************************************************
+
+def partition_entropy(u):
+
+    u[u==0] = 1 ## to avoid ln(0)... the method intends this value to be zero when multiplied by the membership score of 0
+
+    return -(1/u.shape[-1])*(u * np.log(u)).sum().sum()
+
+def xie_beni_idx(data, cntr, u, m):
+    """
+    Reference for the method:
+    doi: 10.1109/34.85677
+
+    However, the exact implementation I'm using follows the equation in:
+    https://doi.org/10.1186/s12911-023-02216-1
+    while replacing the **2 for **m as in the original paper.
+
+    This function computes the Xie-Beni index (XB), as per the following
+    equation:
+        XB =  ̲ ̲Σ̲^̲{̲N̲}̲_̲{̲i̲=̲0̲}̲ ̲Σ̲^̲{̲c̲}̲_̲{̲j̲=̲0̲}̲ ̲(̲U̲i̲j̲)̲^̲m̲ ̲*̲ ̲(̲|̲|̲x̲_̲i̲ ̲-̲ ̲v̲_̲j̲|̲|̲^̲2̲)̲ 
+                          N min_{j!=k}(||v_j - v_k\\^2)
+    Parameters
+    ----------
+    data : numpy.ndarray
+        Data used for the c means fuzzy clustering.
+    cntr : numpy.ndarray
+        centroids or "prototypes", output from the c means method.
+    u : numpy.ndarray
+        Membership scores for the genes.
+    m : float
+        Fuzzyfication parameter.
+
+    Returns
+    -------
+    xb : numpy.float
+        Xie-Beni index, ranges from 0 to +infinity. 
+        "Smaller values of the Xie-Beni index indicate a better fuzzy clustering model fit."
+            https://doi.org/10.1186/s12911-023-02216-1
+
+    """
+    dumi_sum = 0
+    for c in range(len(cntr)):
+        dumi_2d = np.tile(cntr[c][:,None], (1,data.shape[-1]))
+        dumi_dist = np.sqrt(((data - dumi_2d)**2).sum(axis=0))
+        dumi_sum += (u[c]**m)*dumi_dist
+
+    ## calculate the distance between the centroids and
+    ## pick the minimum distance, ignoring the diagonal (0)
+    euc = pairwise_euclidean_distance(pd.DataFrame(cntr)).values.copy()
+    np.fill_diagonal(euc, np.inf)
+    min_dist = euc.min().min()
+
+    xb = dumi_sum.sum().sum()/(min_dist*data.shape[-1])
+
+    return xb
 
 ##*********************************************************
 ##***********Visualisation functions***********************
@@ -145,7 +202,7 @@ def plot_by_fuzzy_cluster(t_points, data, c, membership_treshold, u, cntr,
 ##*********************************************************
 
 ## euclidean distance matrix
-def euclidean_distance_matrix(data, filler=-100000,
+def pairwise_euclidean_distance(data, filler=-100000,
                               norm=False, standardise=False):
     """
 
