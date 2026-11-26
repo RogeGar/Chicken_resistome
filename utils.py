@@ -10,6 +10,7 @@ Utility functions for the main analysis
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib
+import pandas as pd
 
 ##*********************************************************
 ##************Dumi functions*******************************
@@ -137,3 +138,62 @@ def plot_by_fuzzy_cluster(t_points, data, c, membership_treshold, u, cntr,
 
     plt.show()
     return
+
+
+##*********************************************************
+##*****************Utility functions***********************
+##*********************************************************
+
+## euclidean distance matrix
+def euclidean_distance_matrix(data, filler=-100000,
+                              norm=False, standardise=False):
+    """
+
+    Parameters
+    ----------
+    data : pandas.DataFrame
+        pd.Dataframe with the data to calculate the euclidean distance from.
+        The rows must be the samples, and columns the features.
+    filler : int, optional
+        An arbitrary value to fill the matrix for the missing values. 
+        The default is 100000.
+    norm : bool, optional
+        Whether the input data should be normalised (min-max scaled) per feature. 
+        The default is False.
+    standardise : bool, optional
+        Whether the input data should be standardise (z-scaled) per feature. 
+        The default is False.
+
+    Returns
+    -------
+    euc_dist : pandas.DataFrame
+        pd.DataFrame with the euclidean distance per pairs of samples.
+
+    """
+        
+    print("Computing euclidean distance. This takes a minute...\n")
+
+    gene_names = data.index
+    
+    euc_dist = pd.DataFrame(filler*np.ones((len(gene_names),len(gene_names))),index=gene_names,columns=gene_names)
+    ## prevalence_by_time_norm
+    
+    if norm and not standardise:
+        dumi_norm = np.apply_along_axis(norm, 0, data)
+        data = pd.DataFrame(dumi_norm,index=gene_names,columns=data.columns)
+        del dumi_norm
+    if standardise and not norm:
+        dumi_std = np.apply_along_axis(standardisation, 0, data)
+        data = pd.DataFrame(dumi_std,index=gene_names,columns=data.columns)
+        del dumi_std
+    assert not (standardise == True  and norm == True), "Choose only one between norm and standardise..."
+    for g1 in gene_names:
+        for g2 in gene_names:
+            if euc_dist.loc[g2,g1] == filler:
+                if g2==g1:
+                    euc_dist.loc[g1,g2] = 0
+                else:
+                    euc_dist.loc[g1,g2] = np.sqrt(((data.loc[g1]-data.loc[g2])**2).sum())
+                    euc_dist.loc[g2,g1] = euc_dist.loc[g1,g2]
+    
+    return euc_dist

@@ -120,7 +120,7 @@ if __name__ == "__main__":
     for g in ARGs:
         assert ARGs_presence.loc[instances,g].sum()==ocurrances.loc[g].sum(), f"{g} count is not consistence in the ocurrances matrix and the raw data."
 
-    ## I am renaiming this from prevalence to relative_gene_frequency
+    ## I am renaming this from prevalence to relative_gene_frequency
     ## since the name is missleading
     relative_gene_frequency_by_time = ocurrances.copy()
     relative_gene_frequency_by_gene = ocurrances.copy()
@@ -134,27 +134,11 @@ if __name__ == "__main__":
     prevalence_by_time = ocurrances.copy()
     prevalence_by_gene = ocurrances.copy()
     for t in t_points:
-        relative_gene_frequency_by_time[t] = relative_gene_frequency_by_time[t] / len(idx_per_t[t])
+        prevalence_by_time[t] = prevalence_by_time[t] / len(idx_per_t[t])
     for g in ARGs:
-        relative_gene_frequency_by_gene.loc[g] = relative_gene_frequency_by_gene.loc[g] / relative_gene_frequency_by_gene.loc[g].values.sum()
+        prevalence_by_gene.loc[g] = prevalence_by_gene.loc[g] / prevalence_by_gene.loc[g].values.sum()
 
-    ## euclidean distance matrix
-    print("Computing euclidean distance. This takes a minute...\n")
-    dumi=1000
-    euc_dist_by_time = pd.DataFrame(dumi*np.ones((len(ARGs),len(ARGs))),index=ARGs,columns=ARGs)
-    ## prevalence_by_time_norm
-    dumi_norm = np.apply_along_axis(utils.norm, 0, prevalence_by_time)
-    prevalence_by_time_norm = pd.DataFrame(dumi_norm,index=ARGs,columns=t_points)
-    del dumi_norm
-    for g1 in ARGs:
-        for g2 in ARGs:
-            if euc_dist_by_time.loc[g2,g1] == dumi:
-                euc_dist=0
-                for t in t_points:
-                    euc_dist += (prevalence_by_time_norm.loc[g1,t]-prevalence_by_time_norm.loc[g2,t])**2
-
-                euc_dist_by_time.loc[g1,g2] = euc_dist
-                euc_dist_by_time.loc[g2,g1] = euc_dist
+    
 
 
     ##******************************************
@@ -233,6 +217,10 @@ if __name__ == "__main__":
     ## plot the trajectories using the normalised data
     title = "Longitudinal gene trajectories by fuzzy membership (normalised data)"
     y_label = "Normalised prevalence"
+    ## standardise accross time points (so, per gene)
+    dumi_norm = np.apply_along_axis(utils.norm, 0, prevalence_by_time)
+    prevalence_by_time_norm = pd.DataFrame(dumi_norm,index=ARGs,columns=t_points)
+    del dumi_norm
     utils.plot_by_fuzzy_cluster(t_points, prevalence_by_time_norm.values, 
                                 c, membership_treshold, 
                                 u, cntr, title=title, y_label=y_label,
