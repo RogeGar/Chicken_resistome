@@ -12,6 +12,12 @@ import matplotlib.pyplot as plt
 import matplotlib
 import pandas as pd
 
+##__________________________
+## only used for testing, comment/uncomment accordingly
+import skfuzzy as fuzz
+from sklearn.datasets import make_blobs
+##__________________________
+
 ##*********************************************************
 ##************Dumi functions*******************************
 ##*********************************************************
@@ -25,11 +31,107 @@ def standardisation(v):
 ##************Fuzzy clustering metrics*********************
 ##*********************************************************
 
+def partition_coefficient(u):
+    """
+    This function computes the partition coefficient (PC), as per the following
+    equation:
+        PC = ̲ ̲Σ̲^̲{̲N̲}̲_̲{̲i̲=̲0̲}̲ ̲Σ̲^̲{̲c̲}̲_̲{̲j̲=̲0̲}̲ ̲(̲U̲i̲j̲)̲^̲2̲ ̲
+                            N
+        with:
+            N : Number of observations
+            c : Number of centroids (prototypes)
+            U : membership score matrix
+            
+    Parameters
+    ----------
+    u : numpy.ndarray
+        Membership scores for the genes.
+
+    Returns
+    -------
+    PC : np.float
+        Partition coefficient.
+        "(FP) indicates the average relative amount of
+        membership sharing done between pairs of fuzzy
+        subsets in U"
+        "The disadvantages of the partition coefficient, 
+        are its monotonic tendency and lack of direct 
+        connection to some property of the data themselves"
+           DOI: 10.1016/0167-8655(96)00026-8
+        Max is better.
+    """
+    PC = (u**2).sum().sum()/(u.shape[-1])
+    return PC
+
+def modified_partition_coefficient(PC, c):
+    """
+    This function computes the modified partition coefficient (MPC), as per the following
+    equation:
+        MPC = 1 - ̲ ̲_c̲__*(1-PC)
+                  (c-1) 
+        with:
+            PC : Pertition coefficient
+            c : Number of centroids (prototypes)
+            
+    Parameters
+    ----------
+    PC : numpy.ndarray
+        Partition coefficient.
+    c : int 
+        Number of centroids (prototypes)
+
+    Returns
+    -------
+    MPC : np.float
+        Partition coefficient.
+        "The PC measure is modified to eliminate dependency on c
+        by applying a linear transformation. By noting that the 
+        range of the value of the PC measure is [1/c, 1], a 
+        transformation <as per the below equation> can be applied 
+        to change its range to [0, 1]."
+           DOI: 10.1016/0167-8655(96)00026-8
+        Max is better.
+    """
+    
+    MPC = 1-(c/(c-1))*(1-PC)
+
+    return MPC
+
 def partition_entropy(u):
+
+    """
+        This function computes the entropy coefficient (EC), as per the following
+        equation:
+            PE = ̲ ̲Σ̲^̲{̲N̲}̲_̲{̲i̲=̲0̲}̲ ̲Σ̲^̲{̲c̲}̲_̲{̲j̲=̲0̲}̲ (U̲i̲j̲)̲ln̲(̲U̲i̲j̲)̲ ̲
+                                N
+            with:
+                N : Number of observations
+                c : Number of centroids (prototypes)
+                U : membership score matrix
+                
+        Parameters
+        ----------
+        u : numpy.ndarray
+            Membership scores for the genes.
+    
+        Returns
+        -------
+        PE : np.float
+            Partition entropy.
+            "PE is a scalar measure of the amount of fuzziness
+            in a given U, the limitation of the classification 
+            entropy can be attributed to its apparent monotonicity 
+            and to an extent, to the heuristic nature of the rationale 
+            underlying its formulation."
+                DOI: 10.1016/0167-8655(96)00026-8
+            Minimum is better.
+        """
 
     u[u==0] = 1 ## to avoid ln(0)... the method intends this value to be zero when multiplied by the membership score of 0
 
-    return -(1/u.shape[-1])*(u * np.log(u)).sum().sum()
+    PE = -(1/u.shape[-1])*(u * np.log(u)).sum().sum()
+
+    return PE
 
 def xie_beni_idx(data, cntr, u, m):
     """
@@ -39,11 +141,19 @@ def xie_beni_idx(data, cntr, u, m):
     However, the exact implementation I'm using follows the equation in:
     https://doi.org/10.1186/s12911-023-02216-1
     while replacing the **2 for **m as in the original paper.
-
+    ________________________________________________________________________
     This function computes the Xie-Beni index (XB), as per the following
     equation:
         XB =  ̲ ̲Σ̲^̲{̲N̲}̲_̲{̲i̲=̲0̲}̲ ̲Σ̲^̲{̲c̲}̲_̲{̲j̲=̲0̲}̲ ̲(̲U̲i̲j̲)̲^̲m̲ ̲*̲ ̲(̲|̲|̲x̲_̲i̲ ̲-̲ ̲v̲_̲j̲|̲|̲^̲2̲)̲ 
                           N min_{j!=k}(||v_j - v_k\\^2)
+        with:
+            N : Number of observations
+            c : Number of centroids (prototypes)
+            U : membership score matrix
+            x : data
+            v : an arbitrary centroid (prototype)
+    _________________________________________________________________________
+    
     Parameters
     ----------
     data : numpy.ndarray
@@ -57,7 +167,7 @@ def xie_beni_idx(data, cntr, u, m):
 
     Returns
     -------
-    xb : numpy.float
+    XB : numpy.float
         Xie-Beni index, ranges from 0 to +infinity. 
         "Smaller values of the Xie-Beni index indicate a better fuzzy clustering model fit."
             https://doi.org/10.1186/s12911-023-02216-1
@@ -75,9 +185,122 @@ def xie_beni_idx(data, cntr, u, m):
     np.fill_diagonal(euc, np.inf)
     min_dist = euc.min().min()
 
-    xb = dumi_sum.sum().sum()/(min_dist*data.shape[-1])
+    XB = dumi_sum.sum().sum()/(1e-9 + min_dist*data.shape[-1])
 
-    return xb
+    return XB
+
+def fuzzy_silhouette(u, data, alpha=1):
+
+    """
+    This function computes the fuzzy silhouette coefficient (EC).
+    Reference for the method, qeuations, and definitions:
+        doi:10.1016/j.fss.2006.07.006
+
+    FS =  ̲__Σ̲^̲{̲N̲}̲_̲{̲i̲=̲0̲}̲(̲U̲p̲i̲-̲U̲q̲i̲)̲^̲{̲a̲l̲p̲h̲a̲}̲S̲i̲__
+             Σ^{N}_{i=0}(Upi-Uqi)^{alpha}
+
+        i ∈{1, 2,...,N}, p ∈{1,...,c}
+        N : Number of observations
+        S_i : Silhouette of oservation i.
+        U_pi : Largest fuzzy score for observation i.
+        U_qi : Second largest fuzzy score for observation i.
+        alpha : Weighting coefficient (alpha>0).
+                "when  approaches zero from above, the FS measure 
+                in in the above equation, approaches the crisp silhouette 
+                (CS). In the limit, CS is obtained as a particular case of 
+                FS by setting alpha = 0. Conversely, increasing alpha moves 
+                FS away from CS by diminishing the relative importance of 
+                data objects in overlapping areas. Accordingly, increasing 
+                alpha tends to stress the effect of revealing smaller 
+                regions with higher data densities (subclusters), if they 
+                exist."
+                    doi:10.1016/j.fss.2006.07.006
+
+    """
+    S = silhouette(u, data)
+    numerator = 0
+    denominator = 0
+    for i in range(u.shape[-1]):
+        u_pi = np.sort(u[:,i])[-1]
+        u_qi = np.sort(u[:,i])[-2]
+        dumi = (u_pi-u_qi)**alpha
+        numerator += (dumi*S[i])
+        denominator += dumi
+
+    FS = numerator / (denominator + 1e-9)
+    return FS
+
+def silhouette(u, data):
+    """
+    This function computes the silhouette (S) for all observations i
+    in the data x.
+    Reference for the method, qeuations, and definitions:
+        doi:10.1016/j.fss.2006.07.006
+
+    S_i = ___b̲_̲p̲i̲ ̲-̲ ̲a̲_̲p̲i̲___
+           max(b_pi, a_pi)
+            
+    **  In case p is a singleton, i.e. if it is constituted uniquely 
+        by object i, then the silhouette of this object is defined 
+        as S_i = 0
+
+    with:
+
+        i ∈{1, 2,...,N}, p ∈{1,...,c}
+        N : Number of observations
+        c : Number of centroids (prototypes)
+        a_pi : average distance (same used in fuzzy c-means) of object i 
+               to all other objects belonging to cluster p
+        d_qi : average distance of i-th object to all objects belonging to 
+               another cluster q, q!=p
+        b_pi : the minimum d_qi computed over q = 1,...,c, q != p, which 
+               represents the dissimilarity of object i to its closest
+               neighboring cluster.  
+        U : membership score matrix
+        x : data
+        v : an arbitrary centroid (prototype)
+    
+    Parameters
+        ----------
+        data : numpy.ndarray
+            Data used for the c means fuzzy clustering.
+        u : numpy.ndarray
+            Membership scores for the genes.
+
+        Returns
+        -------
+        S : numpy.ndarray
+            Vector with the silhouettes for all the observations in the data, 
+            ranges from -1 to +1.  
+            "the higher S_i , the better the assignment of object
+            i to cluster p (cluster with the highest fuzzy membership 
+            score)"
+                doi:10.1016/j.fss.2006.07.006
+    """
+    S = np.zeros(u.shape[-1])
+    hard_cluster = u.argmax(axis=0)
+    x = data
+    for i in range(u.shape[-1]):
+        obs_i = x[:,i]
+        cluster_p = hard_cluster[i]
+        idx_p = (hard_cluster == cluster_p)
+        if sum(idx_p) > 1:
+            dumi = np.tile(obs_i[:, None], (1, sum(idx_p)))
+            a_pi = sum(np.sqrt(sum((x[:,idx_p] - dumi)**2)))/(sum(idx_p))
+            b_pi = np.inf
+            for c in range(u.shape[0]):
+                if not c == cluster_p:
+                    dumi_idx = (hard_cluster == c)
+                    if sum(dumi_idx) > 0:
+                        dumi = np.tile(obs_i[:, None], (1, sum(dumi_idx))) 
+                        d_qi = sum(np.sqrt(sum((x[:,dumi_idx] - dumi)**2)))/(sum(idx_p))
+                        if b_pi > d_qi:
+                            b_pi = d_qi
+            S[i] = (b_pi-a_pi) / max(a_pi,b_pi)
+        else:
+            S[i]=0 
+
+    return S
 
 ##*********************************************************
 ##***********Visualisation functions***********************
@@ -228,7 +451,7 @@ def pairwise_euclidean_distance(data, filler=-100000,
 
     """
         
-    print("Computing euclidean distance. This takes a minute...\n")
+    ##print("Computing euclidean distance. This takes a minute...\n")
 
     gene_names = data.index
     
@@ -254,3 +477,73 @@ def pairwise_euclidean_distance(data, filler=-100000,
                     euc_dist.loc[g2,g1] = euc_dist.loc[g1,g2]
     
     return euc_dist
+
+
+##***********************************************
+##***********************************************
+##*********For testing (uncomment)***************
+##***********************************************
+##***********************************************
+if __name__ == "__main__":
+
+    ##________________________________________________________
+    ##________________________________________________________
+    ##**************Test fuzzy clustering metrics*************
+    
+    ## uncomment the "import skfuzzy as fuzz" as the beggining of the script
+    ## for testing with the following functions
+
+    ## This is a modified version of the library fuzz example:
+    ## https://scikit-fuzzy.readthedocs.io/en/latest/auto_examples/plot_cmeans.html
+    ## I'll test with different number of centers to check
+    ## that the metrics correctly lead to the optimal c...
+
+    ## set seed for reproducibility
+    seed = 11
+    np.random.seed(seed)  
+    ## define cluster centers
+    D = 3 ##dimensions
+    C = 7 ##number of centres
+    centres = np.random.rand(C,D)
+
+    ## define cluster sigmas
+    sigmas = np.random.rand(C,D)
+
+    ## Generate test data
+    samples = 400## number of samples
+    pts, labels = make_blobs(n_samples=samples, n_features=D, 
+                             centers=C, 
+                             cluster_std=10*np.random.rand(), 
+                             random_state=seed)       
+    pts = pts.T
+    Cs_test = int(np.sqrt(samples))
+    fpcs = np.zeros(Cs_test) # partition coefficient
+    mpcs = np.zeros(Cs_test) # modified partition coefficient
+    pes = np.zeros(Cs_test) # partition entropy
+    xbis = np.zeros(Cs_test) # xie-beni index
+    fss = np.zeros(Cs_test) # fuzzy silhouette
+    m = 1.8
+    counter_dumi = 0
+    metrics = pd.DataFrame([],index = list(range(2,Cs_test)), 
+                               columns = ["PC","MPC","PE","XBI","FS"])
+    for c in range(2,Cs_test):
+    
+            cntr, u, u0, d, jm, p, fpc = fuzz.cluster.cmeans(
+                    data = pts, 
+                    c=c, 
+                    m = m,
+                    error=1e-5, 
+                    maxiter=1000, 
+                    seed=seed)
+            pc = partition_coefficient(u)
+            metrics.loc[c,"PC"] = partition_coefficient(u)
+            assert (np.abs(fpc-pc)<1e-5), "The implemented partition coefficient and the package FPC differ..."
+            metrics.loc[c,"MPC"] = modified_partition_coefficient(pc, c)
+            metrics.loc[c,"PE"] = partition_entropy(u)
+            metrics.loc[c,"XBI"] = xie_beni_idx(pts, cntr, u, m)
+            metrics.loc[c,"FS"] = fuzzy_silhouette(u, pts, alpha=1)
+            counter_dumi += 1
+
+
+    ##________________________________________________________
+    ##________________________________________________________
