@@ -302,6 +302,88 @@ def silhouette(u, data):
 
     return S
 
+def naive_assessment(metrics, max_metrics, min_metrics ,
+                     max_clusters = True):
+    """
+    This method will pick the number of centres using a metrics DataFrame
+    with the score under different metrics. The method chooses the number
+    of centres that score the best in the most metrics.
+
+    Parameters
+    ----------
+    metrics : pandas.DataFrame
+        metrics : pandas.DataFrame
+        Data frame with index as the number of tested centres and columns the
+        used metric to assess the fitness of the fuzzy clusterin.
+    max_metrics : list
+        Metrics in which a higher value indicates a better fitness.
+    min_metrics : list
+        Metrics in which a lower value indicates a better fitness.
+    max_clusters : TYPE, optional
+        Whether the maximum number of cluster should be priority in case there
+        are more than one number of centres tied in total metrics rank as best.
+        The default is True.
+
+    Returns
+    -------
+    best : int
+        "optimal" number of centres.
+
+    """
+    ## higher values of PC, MPC, and FS are better
+    dumi_max = list(metrics.index[metrics[max_metrics].values.argmax(axis=0)])
+    ## lower values of PE and XBI are bettter
+    dumi_min = list(metrics.index[metrics[min_metrics].values.argmin(axis=0)])
+    best_c_per_metric = dumi_max+dumi_min
+    Cs, counts = np.unique(best_c_per_metric, return_counts=True)
+    best = None
+    b_counts = 0
+    for c, count in zip(Cs, counts):
+        if max_clusters:
+            if count >= b_counts:
+                b_counts = count
+                best = c
+        else:
+            if count > b_counts:
+                b_counts = count
+                best = c
+
+    return best
+
+def smart_assessment(metrics, minimise=["PE","XBI"]):
+    """
+    This function pick the "optimal" number of centers for a fuzzy 
+    c-means clustering using a table with assessment metrics
+
+    Parameters
+    ----------
+    metrics : pandas.DataFrame
+        Data frame with index as the number of tested centres and columns the
+        used metric to assess the fitness of the fuzzy clusterin.
+    minimise : list, optional
+        The algorithm assumes that the metrics should be maximise. So, if metrics
+        that should be minimise are used, these need to be stated. These will be
+        corrected after min/max scaling them. 
+        The default is ["PE","XBI"].
+
+    Returns
+    -------
+    assorted_compound_metric : pandas.Series
+        Series with the "optimal" number of centres in order. The index is
+        the number of centres, and the value is the final score that that number
+        of centres had. The highest the score the better.
+
+    """
+    dumi_norm = np.apply_along_axis(norm, 0, metrics.values)
+    metrics_norm = pd.DataFrame(dumi_norm,index=metrics.index,columns=metrics.columns)
+
+    if not minimise is None:
+        metrics_norm[minimise] = 1 - metrics_norm[minimise]
+
+    assorted_compound_metric = metrics_norm.sum(axis=1).sort_values(ascending=False)
+    return assorted_compound_metric
+    
+
 ##*********************************************************
 ##***********Visualisation functions***********************
 ##*********************************************************
@@ -484,66 +566,72 @@ def pairwise_euclidean_distance(data, filler=-100000,
 ##*********For testing (uncomment)***************
 ##***********************************************
 ##***********************************************
-if __name__ == "__main__":
+# if __name__ == "__main__":
 
-    ##________________________________________________________
-    ##________________________________________________________
-    ##**************Test fuzzy clustering metrics*************
+#     ##________________________________________________________
+#     ##________________________________________________________
+#     ##**************Test fuzzy clustering metrics*************
     
-    ## uncomment the "import skfuzzy as fuzz" as the beggining of the script
-    ## for testing with the following functions
+#     ## uncomment the "import skfuzzy as fuzz" as the beggining of the script
+#     ## for testing with the following functions
 
-    ## This is a modified version of the library fuzz example:
-    ## https://scikit-fuzzy.readthedocs.io/en/latest/auto_examples/plot_cmeans.html
-    ## I'll test with different number of centers to check
-    ## that the metrics correctly lead to the optimal c...
+#     ## This is a modified version of the library fuzz example:
+#     ## https://scikit-fuzzy.readthedocs.io/en/latest/auto_examples/plot_cmeans.html
+#     ## I'll test with different number of centers to check
+#     ## that the metrics correctly lead to the optimal c...
 
-    ## set seed for reproducibility
-    seed = 11
-    np.random.seed(seed)  
-    ## define cluster centers
-    D = 3 ##dimensions
-    C = 7 ##number of centres
-    centres = np.random.rand(C,D)
+#     ## set seed for reproducibility
+#     seed = 11
+#     np.random.seed(seed)  
+#     ## define cluster centers
+#     D = 5 ##dimensions
+#     C = 7 ##number of centres
+#     centres = np.random.rand(C,D)
 
-    ## define cluster sigmas
-    sigmas = np.random.rand(C,D)
+#     ## define cluster sigmas
+#     sigmas = np.random.rand(C,D)
 
-    ## Generate test data
-    samples = 400## number of samples
-    pts, labels = make_blobs(n_samples=samples, n_features=D, 
-                             centers=C, 
-                             cluster_std=10*np.random.rand(), 
-                             random_state=seed)       
-    pts = pts.T
-    Cs_test = int(np.sqrt(samples))
-    fpcs = np.zeros(Cs_test) # partition coefficient
-    mpcs = np.zeros(Cs_test) # modified partition coefficient
-    pes = np.zeros(Cs_test) # partition entropy
-    xbis = np.zeros(Cs_test) # xie-beni index
-    fss = np.zeros(Cs_test) # fuzzy silhouette
-    m = 1.8
-    counter_dumi = 0
-    metrics = pd.DataFrame([],index = list(range(2,Cs_test)), 
-                               columns = ["PC","MPC","PE","XBI","FS"])
-    for c in range(2,Cs_test):
+#     ## Generate test data
+#     samples = 500## number of samples
+#     pts, labels = make_blobs(n_samples=samples, n_features=D, 
+#                              centers=C, 
+#                              cluster_std=10*np.random.rand(), 
+#                              random_state=seed)       
+#     pts = pts.T
+#     Cs_test = int(np.sqrt(samples))
+#     fpcs = np.zeros(Cs_test) # partition coefficient
+#     mpcs = np.zeros(Cs_test) # modified partition coefficient
+#     pes = np.zeros(Cs_test) # partition entropy
+#     xbis = np.zeros(Cs_test) # xie-beni index
+#     fss = np.zeros(Cs_test) # fuzzy silhouette
+#     m = 1.8
+#     counter_dumi = 0
+#     metrics = pd.DataFrame([],index = list(range(2,Cs_test)), 
+#                                columns = ["MPC","PE","XBI","FS"])
+#     for c in range(2,Cs_test):
     
-            cntr, u, u0, d, jm, p, fpc = fuzz.cluster.cmeans(
-                    data = pts, 
-                    c=c, 
-                    m = m,
-                    error=1e-5, 
-                    maxiter=1000, 
-                    seed=seed)
-            pc = partition_coefficient(u)
-            metrics.loc[c,"PC"] = partition_coefficient(u)
-            assert (np.abs(fpc-pc)<1e-5), "The implemented partition coefficient and the package FPC differ..."
-            metrics.loc[c,"MPC"] = modified_partition_coefficient(pc, c)
-            metrics.loc[c,"PE"] = partition_entropy(u)
-            metrics.loc[c,"XBI"] = xie_beni_idx(pts, cntr, u, m)
-            metrics.loc[c,"FS"] = fuzzy_silhouette(u, pts, alpha=1)
-            counter_dumi += 1
+#             cntr, u, u0, d, jm, p, fpc = fuzz.cluster.cmeans(
+#                     data = pts, 
+#                     c=c, 
+#                     m = m,
+#                     error=1e-5, 
+#                     maxiter=1000, 
+#                     seed=seed)
+#             pc = partition_coefficient(u)
+#             # metrics.loc[c,"PC"] = partition_coefficient(u)
+#             assert (np.abs(fpc-pc)<1e-5), "The implemented partition coefficient and the package FPC differ..."
+#             metrics.loc[c,"MPC"] = modified_partition_coefficient(pc, c)
+#             metrics.loc[c,"PE"] = partition_entropy(u)
+#             metrics.loc[c,"XBI"] = xie_beni_idx(pts, cntr, u, m)
+#             metrics.loc[c,"FS"] = fuzzy_silhouette(u, pts, alpha=1)
+#             counter_dumi += 1
 
+#     naive = naive_assessment(metrics, max_metrics=["MPC","FS"], min_metrics=["PE","XBI"])
+#     smart = smart_assessment(metrics, minimise=["PE","XBI"])
 
+#     print(f"The real number of centres is: {C}")
+#     print(f"The naive selection method chose: {int(naive)}")
+#     print(f"The first pick with the smart method is: {int(smart.index[0])}")
+    
     ##________________________________________________________
     ##________________________________________________________
