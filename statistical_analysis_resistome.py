@@ -38,8 +38,8 @@ import analyses
 ##********************************************************
 ## set directories and file names
 repo_dir = os.getcwd()
-ARGs_presence_file = "MGS_ARGs_NatFood2023.xlsx"
-sup_tabs_FoodPaper_file = "Supplementary_tables_FoodPaper.xlsx"
+ARGs_presence_file = "data/MGS_ARGs_NatFood2023.xlsx"
+sup_tabs_FoodPaper_file = "data/Supplementary_tables_FoodPaper.xlsx"
 outputs_dir = os.path.join(repo_dir,"outputs/")
 
 #*********************************************************
