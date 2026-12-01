@@ -27,10 +27,10 @@ import GeneCoOcurrence
 import pandas as pd
 import os
 import numpy as np
-import skfuzzy as fuzz
 import matplotlib.pyplot as plt
 import matplotlib
 from scipy.stats import chi2_contingency, MonteCarloMethod
+import analyses
 
 
 ##********************************************************
@@ -62,8 +62,10 @@ if __name__ == "__main__":
     ARGs_presence = ARGs_presence.drop(labels="(blank)",axis=0)
     ARGs_presence = ARGs_presence.drop(labels="(blank)",axis=1)
     new_idx = [idx[:-3] for idx in ARGs_presence.index]
-
+    ##__________________________________________________________________________________________________________________________
+    ##__________________________________________________________________________________________________________________________
     ## check that the samples are in the metadata file too
+    ## remove the samples with no metadata available
     counter = 0
     missing_samples = []
     for idx in new_idx:
@@ -76,191 +78,193 @@ if __name__ == "__main__":
     ARGs_presence.index = new_idx
 
     if len(new_idx) != counter:
-        print(f"{len(new_idx) - counter} samples were missing:\n{missing_samples}\n")
+        print(f"{len(new_idx) - counter} samples were missing:")
+        [print(ms) for ms in missing_samples]
 
         [new_idx.remove(idx) for idx in missing_samples]
 
     instances = new_idx
     del new_idx
-
-    ## looking for the prevalence of ARGs accross the time points
-
-    t_points = sorted([t for t in metadata["Timepoint"].unique()])
-    ## get the index for the samples per t_point
-    idx_per_t = {}
-    for t in t_points:
-        dumi = list([idx for idx in metadata[metadata["Timepoint"]==t].index if idx in ARGs_presence.index])
-        idx_per_t.update({t : dumi})
-    
-
+    ##__________________________________________________________________________________________________________________________
+    ##__________________________________________________________________________________________________________________________
+    ## identify and store important info
     ARGs = ARGs_presence.columns
-    ocurrances = pd.DataFrame(np.zeros((len(ARGs_presence.columns),len(t_points))),
-                            index = ARGs, columns=t_points)
+    t_points = sorted([t for t in metadata["Timepoint"].unique()])
+    locations = list(np.unique(metadata["Sample Collection Place"]))
+    samples_with_cultive = list(metadata[metadata["Cultured E.coli"]=="Yes"].index)
+    ##__________________________________________________________________________________________________________________________
+    ##__________________________________________________________________________________________________________________________
+    ## check rare occurrances prior to pruning by other criteria
+    print("Analysing prevalence in general...")
+    prevalence_general = ARGs_presence.mean(axis=0)
 
-    for ins in instances:
+    rare_treshold = 0.01 # present in less than 0.5% of samples
+    rare_ARGs = list(ARGs[prevalence_general < rare_treshold])
 
-        dumi = ARGs_presence.loc[ins]
-        queries = ARGs[dumi==1]
-        t_dumi = metadata.loc[ins]["Timepoint"]
-
-        ocurrances.loc[queries,t_dumi] += 1
-
-    ## look for and drop genes with zero ocurrances since these can 
-    ## be problematic in the following analyses
-    zero_ocurrances_genes = list(ARGs[ocurrances.sum(axis=1)==0])
-    ARGs = ARGs.drop(zero_ocurrances_genes)
-    ocurrances = ocurrances.drop(labels=zero_ocurrances_genes,axis=0)
-    ##check that the genes with zero ocurrances come from the missing samples
-    for g in zero_ocurrances_genes:
-        instances_dumi = ARGs_presence.index[ARGs_presence[zero_ocurrances_genes[0]]==1]
-        assert all(i in missing_samples for i in instances_dumi), f"{g} has zero ocurrances and it seems to be an error..."
-
-
-    ## check that the ocurrances matrix is correct:
-    for g in ARGs:
-        assert ARGs_presence.loc[instances,g].sum()==ocurrances.loc[g].sum(), f"{g} count is not consistence in the ocurrances matrix and the raw data."
-
-    ## I am renaming this from prevalence to relative_gene_frequency
-    ## since the name is missleading
-    relative_gene_frequency_by_time = ocurrances.copy()
-    relative_gene_frequency_by_gene = ocurrances.copy()
-    for t in t_points:
-        relative_gene_frequency_by_time[t] = relative_gene_frequency_by_time[t] / relative_gene_frequency_by_time[t].values.sum()
-    for g in ARGs:
-        relative_gene_frequency_by_gene.loc[g] = relative_gene_frequency_by_gene.loc[g] / relative_gene_frequency_by_gene.loc[g].values.sum()
-
-    ## computing actual prevalence
+    ## checking the distribution of AMR per antibiotic
+    antib_R_S_dist = pd.read_excel(os.path.join(repo_dir,sup_tabs_FoodPaper_file), 
+                                index_col=0, sheet_name = "Antibiotics_res-sus_distibution") 
     
-    prevalence_by_time = ocurrances.copy()
-    prevalence_by_gene = ocurrances.copy()
-    for t in t_points:
-        prevalence_by_time[t] = prevalence_by_time[t] / len(idx_per_t[t])
-    for g in ARGs:
-        prevalence_by_gene.loc[g] = prevalence_by_gene.loc[g] / prevalence_by_gene.loc[g].values.sum()
+    antib_R_S_dist["Res prevalence"] = antib_R_S_dist["Number of resistant isolates"] / (antib_R_S_dist["Number of resistant isolates"]+antib_R_S_dist["Number of susceptible isolates"])
+    rare_resistance = list(antib_R_S_dist["Abbreviation"][antib_R_S_dist["Res prevalence"]<rare_treshold].values)
+    dumi_rare_occurrances = []
+    if len(rare_resistance)>0:
+        for antib in rare_resistance:
+            resistant_samples = list(metadata[metadata[antib] == "R"].index)
+
+            matching_rare_ARGs = np.array(rare_ARGs)[(ARGs_presence.loc[resistant_samples,extremelly_rare_ARGs].sum(axis=0)>0).values].tolist()
+
+            for ARG in matching_rare_ARGs:
+                comb = ARG + "/" + antib
+                tot_samps_ARG = ARGs_presence[ARG].sum()
+                tot_samps_res = int(antib_R_S_dist[antib_R_S_dist["Abbreviation"]==antib]["Number of resistant isolates"].values[0])
+                co_ocurrances = ARGs_presence.loc[resistant_samples,ARG].sum()
+                dumi_rare_occurrances.append([comb,tot_samps_ARG,tot_samps_res,co_ocurrances])
+
+                
+    rare_ocurrances = pd.DataFrame(dumi_rare_occurrances,columns=["Combination","Tot. samples with the ARG", "Tot. samples Res. to the antibiotic", "Ocurrances together"])
+
+    rare_ocurrances.to_csv(os.path.join(outputs_dir,"co-ocurrances of low count ARGs and resistance phenotypes.csv"))
+    print("A csv file summarising the co-ocurrance of extremelly low count ARGs with rare resistant phenotypes has been saved at:")
+    print(os.path.join(outputs_dir,"co-ocurrances of low count ARGs and resistance phenotypes.csv"))
+    ##__________________________________________________________________________________________________________________________
+    ##__________________________________________________________________________________________________________________________
+    ## create a data_masterfile, it will be helpful to get the metrics
+    ## per group using the .crosstab and .groupby methods of pandas DataFrames
+    data_master = ARGs_presence.loc[instances].copy()
+    print("The samples with no metadata available have been removed for further analyses.\n")
+    data_master["Timepoint"] = metadata.loc[instances,"Timepoint"]
+    data_master["Sample Collection Place"] = metadata.loc[instances,"Sample Collection Place"]
+    data_master["Total length"] = metadata.loc[instances,"Total length"]
+
+    locations_general = [loc.split(" ")[0] for loc in data_master["Sample Collection Place"].values]
+    data_master["Region"] = locations_general
+    samples_per_loc_and_time = pd.crosstab(data_master["Sample Collection Place"], 
+                                           data_master["Timepoint"])
+
+    bad_locations = list(samples_per_loc_and_time[(samples_per_loc_and_time == 0).any(axis=1)].index)
+    print("The following locations have no samples at some time point:")
+    [print(loc) for loc in bad_locations]
+    print("Hence, samples from there will be removed for further analyses...")
+
+    dumi_bad_locations = [loc in bad_locations for loc in data_master["Sample Collection Place"]] 
+    samples_in_bad_locations = data_master.index[dumi_bad_locations]
+    ## check that the numbers match
+    assert len(samples_in_bad_locations)==samples_per_loc_and_time.loc[bad_locations].sum().sum(), "The total samples in the identified bad locations doesn't match the number of sample IDs identified... check for potential errors\n"
+
+    data_master_all = data_master.copy()
+    
+    ## prune farms with no samples at any given time point
+    [instances.remove(bad_sample) for bad_sample in samples_in_bad_locations]
+
+    ## check that the number of samples match
+    assert len(ARGs_presence) == (len(instances)+len(samples_in_bad_locations)+len(missing_samples)), "The number of original samples doesn't match the current number of samples plus the pruned ones... check for errors\n"
+
+    data_master = data_master.loc[instances]
+    print(f"{len(samples_in_bad_locations)} samples have been removed from the dataset for the above reason.\n")
+    ##__________________________________________________________________________________________________________________________
+    ##__________________________________________________________________________________________________________________________
+    ## analyse whether there are ARGs only present at specific locations
+    
+    ## look for ARGs that ended up with zero occurrances after the sample pruning
+    ARGs_zero_occurrances = data_master.T.loc[ARGs][data_master.T.loc[ARGs].sum(axis=1)==0].index
+
+    ##create a new list of ARGs that are present in the current cohort
+    ARGs_pruned = list(ARGs)
+    [ARGs_pruned.remove(ARG) for ARG in ARGs_zero_occurrances]
+
+    location_presence = (data_master.groupby(
+            "Sample Collection Place", 
+            observed=False)[ARGs_pruned].max())
+    
+    ARGs_one_location = np.array(ARGs_pruned)[location_presence.sum() == 1].tolist()
+
+    region_presence = (data_master.groupby(
+                "Region", 
+                observed=False)[ARGs_pruned].max())
+    ARGs_one_region = np.array(ARGs_pruned)[region_presence.sum() == 1].tolist()
+    
+    
+    prev_per_time = data_master.groupby("Timepoint")[ARGs].mean()
+    prev_per_loc = data_master.groupby("Sample Collection Place")[ARGs].mean()
+
+
 
     
 
+    # ## I am renaming this from prevalence to relative_gene_frequency
+    # ## since the name is missleading
+    # relative_gene_frequency_by_time = ocurrances.copy()
+    # relative_gene_frequency_by_gene = ocurrances.copy()
+    # for t in t_points:
+    #     relative_gene_frequency_by_time[t] = relative_gene_frequency_by_time[t] / relative_gene_frequency_by_time[t].values.sum()
+    # for g in ARGs:
+    #     relative_gene_frequency_by_gene.loc[g] = relative_gene_frequency_by_gene.loc[g] / relative_gene_frequency_by_gene.loc[g].values.sum()
 
-    ##******************************************
-    ## clustering using fuzzy c-means
-    ## for info about the method, refer to the 
-    ## original paper (DOI: 10.1109/FUZZ.2002.1005026)
-    ## *****************************************
-    ## standardise accross time points (so, per gene)
-    dumi_std = np.apply_along_axis(utils.standardisation, 0, prevalence_by_time)
-    prevalence_by_time_std = pd.DataFrame(dumi_std,index=ARGs,columns=t_points)
-    del dumi_std
-
-    ## skfuzzy expects (features, samples), so (timepoints, genes)
-    dumi_fuzzy = prevalence_by_time_std.values.T
-    ## try different number of centers and pick the best
-    ## using the max fuzzy partition coefficient (FPC)
-    ## as described in the documentation of the
-    ## implemented package: https://scikit-fuzzy.readthedocs.io/en/latest/auto_examples/plot_cmeans.html
-    ## information on the selection of HPs: https://doi.org/10.48550/arXiv.1004.1307
-    max_centers = int(np.sqrt(len(ARGs)))
-    centers = range(2,max_centers)
-    fpcs = np.zeros(len(range(2,max_centers)))
-    print("Computing fuzzy c-means with varying number of clusters...\n")
-    counter_dumi=0
-    N,D = len(ARGs),len(t_points)
-    ## The commented out equation is suggested in the HPs reference, 
-    ## for the fuzziﬁcation parameter "m", but it probably won't be 
-    ## useful for such a low dimensionallity (|t_points| = 3)
-    ## I tested it and it is not convincing. I chose another
-    ## value based on literature and experimentation
-    m = 1.8 #1 + ((148/N)+22.05)/(np.sqrt(D)) + ((12.33/N)+0.243)*D**(-0.0406*np.emath.log(N)-0.1134)
+    # ## computing actual prevalence
     
-    ## I am going to explore the following methods to choose the optimal
-    ## number of centers:
-    ## - Xie–Beni index (XB) -> Low XB = generally better clustering
-    ## - Fuzzy Partition Coefficient (FPC) ->  High FPC = better, tends to favour less centres
-    ## - Partition Entropy (PE) -> 
+    # prevalence_by_time = ocurrances.copy()
+    # prevalence_by_gene = ocurrances.copy()
+    # for t in t_points:
+    #     prevalence_by_time[t] = prevalence_by_time[t] / len(idx_per_t[t])
+    # for g in ARGs:
+    #     prevalence_by_gene.loc[g] = prevalence_by_gene.loc[g] / prevalence_by_gene.loc[g].values.sum()
 
-    for c in centers:
+    
+    # analyses.fuzzy_clustering_analysis(prevalence_by_time, ARGs, t_points,
+    #                           fuzzy_metrics = ["MPC","PE","XBI","FS"],
+    #                           random_seed = 11)
 
-        cntr, u, u0, d, jm, p, fpc = fuzz.cluster.cmeans(
-                data = dumi_fuzzy, 
-                c=c, 
-                m = m,
-                error=1e-5, 
-                maxiter=1000, 
-                seed=random_seed)
-        fpcs[counter_dumi] = fpc
-        counter_dumi += 1
+    
 
-    ## show results for the fpcs:
-    plt.plot(centers,fpcs,marker='x')
-    plt.xlabel('Number of centers')
-    plt.ylabel('Fuzzy partition coefficient')
-    plt.title("Fuzzy partition coefficient for different number of centroids")
-    plt.grid(True)
-    plt.show()
+    # ## plot the trajectories using the standardised data
+    # title = "Longitudinal gene trajectories by fuzzy membership (standardised data)"
+    # y_label = "Standardised prevalence"
+    # utils.plot_by_fuzzy_cluster(t_points=t_points, data=prevalence_by_time_std.values, 
+    #                             c=c, membership_treshold=membership_treshold, u=u, cntr=cntr,
+    #                             title=title, y_label = y_label, plot_centroids = True,
+    #                             save=outputs_dir)
 
-    ## cluster with fuzzy c-means using the
-    ## c with the max FPC
-    c = list(centers)[fpcs.argmax()]
-    print(f"Computing clusters with best c, c={c}")
-    cntr, u, u0, d, jm, p, fpc = fuzz.cluster.cmeans(
-                data = dumi_fuzzy, 
-                c=c, 
-                m = m,
-                error=1e-5, 
-                maxiter=1000, 
-                seed=random_seed)
-
-    ## treshold for the membership value to count a gene as
-    ## part of that cluster
-    membership_treshold = 0.75
-
-    ## plot the trajectories using the standardised data
-    title = "Longitudinal gene trajectories by fuzzy membership (standardised data)"
-    y_label = "Standardised prevalence"
-    utils.plot_by_fuzzy_cluster(t_points=t_points, data=prevalence_by_time_std.values, 
-                                c=c, membership_treshold=membership_treshold, u=u, cntr=cntr,
-                                title=title, y_label = y_label, plot_centroids = True,
-                                save=outputs_dir)
-
-    ## plot the trajectories using the normalised data
-    title = "Longitudinal gene trajectories by fuzzy membership (normalised data)"
-    y_label = "Normalised prevalence"
-    ## standardise accross time points (so, per gene)
-    dumi_norm = np.apply_along_axis(utils.norm, 0, prevalence_by_time)
-    prevalence_by_time_norm = pd.DataFrame(dumi_norm,index=ARGs,columns=t_points)
-    del dumi_norm
-    utils.plot_by_fuzzy_cluster(t_points, prevalence_by_time_norm.values, 
-                                c, membership_treshold, 
-                                u, cntr, title=title, y_label=y_label,
-                                save=outputs_dir)
+    # ## plot the trajectories using the normalised data
+    # title = "Longitudinal gene trajectories by fuzzy membership (normalised data)"
+    # y_label = "Normalised prevalence"
+    # ## standardise accross time points (so, per gene)
+    # dumi_norm = np.apply_along_axis(utils.norm, 0, prevalence_by_time)
+    # prevalence_by_time_norm = pd.DataFrame(dumi_norm,index=ARGs,columns=t_points)
+    # del dumi_norm
+    # utils.plot_by_fuzzy_cluster(t_points, prevalence_by_time_norm.values, 
+    #                             c, membership_treshold, 
+    #                             u, cntr, title=title, y_label=y_label,
+    #                             save=outputs_dir)
 
 
 
     ##*************************************************
     ## testing for significance in longitudinal changes
     ##*************************************************
-    print("Running statistical (chi-squared) analyses.\n This step takes a few minutes.")
-    change_statistic_and_P = pd.DataFrame([],columns=["statistic","P-value"],index=ARGs)
-    for g in ARGs:
-        ## contingency table for the gene
-        dumi = np.zeros((2,len(t_points))) # first row gene present, second absent
-        dumi[0,:] = ocurrances.loc[g].values
-        dumi[1,:] = len(instances) - ocurrances.loc[g].values
-        res = chi2_contingency(dumi, 
-                            correction=False,
-                            method=MonteCarloMethod(n_resamples=int(10e5), 
-                                                    rng=random_generator_np))
-        change_statistic_and_P.loc[g,"statistic"] = res.statistic 
-        change_statistic_and_P.loc[g,"P-value"] = res.pvalue
+    # print("Running statistical (chi-squared) analyses.\n This step takes a few minutes.")
+    # change_statistic_and_P = pd.DataFrame([],columns=["statistic","P-value"],index=ARGs)
+    # for g in ARGs:
+    #     ## contingency table for the gene
+    #     dumi = np.zeros((2,len(t_points))) # first row gene present, second absent
+    #     dumi[0,:] = ocurrances.loc[g].values
+    #     dumi[1,:] = len(instances) - ocurrances.loc[g].values
+    #     res = chi2_contingency(dumi, 
+    #                         correction=False,
+    #                         method=MonteCarloMethod(n_resamples=int(10e5), 
+    #                                                 rng=random_generator_np))
+    #     change_statistic_and_P.loc[g,"statistic"] = res.statistic 
+    #     change_statistic_and_P.loc[g,"P-value"] = res.pvalue
 
-    dumi_results = pd.DataFrame([], index=ARGs,
-                                columns=["hard_fuzzy_cluster","membership_score","chi-sqrt_P-v"])
-    hard_fuzzy_clusters = u.argmax(axis=0)
-    membership_scores = u.max(axis=0)
+    # dumi_results = pd.DataFrame([], index=ARGs,
+    #                             columns=["hard_fuzzy_cluster","membership_score","chi-sqrt_P-v"])
+    # hard_fuzzy_clusters = u.argmax(axis=0)
+    # membership_scores = u.max(axis=0)
 
-    dumi_results["hard_fuzzy_cluster"] = hard_fuzzy_clusters
-    dumi_results["membership_score"] = membership_scores
-    dumi_results["chi-sqrt_P-v"] = change_statistic_and_P["P-value"]
-    dumi_results.to_csv(os.path.join(outputs_dir,"preliminary_results.csv"))
+    # dumi_results["hard_fuzzy_cluster"] = hard_fuzzy_clusters
+    # dumi_results["membership_score"] = membership_scores
+    # dumi_results["chi-sqrt_P-v"] = change_statistic_and_P["P-value"]
+    # dumi_results.to_csv(os.path.join(outputs_dir,"preliminary_results.csv"))
 
 
 

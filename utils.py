@@ -27,12 +27,53 @@ def norm(v):
 def standardisation(v):
     return (v-v.mean())/(v.std()+1e-10)
 
+
+def occurrences_per_condition(metadata, ARGs_presence, instances,
+                       condition_type, conditions, ARGs):
+
+
+    idx_per_condition = {}
+    for c in conditions:
+        dumi = list([idx for idx in metadata[metadata[condition_type]==c].index if idx in ARGs_presence.index])
+        idx_per_condition.update({c : dumi})
+
+    ocurrances = pd.DataFrame(np.zeros((len(ARGs_presence.columns),len(conditions))),
+                            index = ARGs, columns=conditions)
+
+    for ins in instances:
+
+        dumi = ARGs_presence.loc[ins]
+        queries = ARGs[dumi==1]
+        c_dumi = metadata.loc[ins][condition_type]
+
+        ocurrances.loc[queries,c_dumi] += 1
+
+    ## look for and drop genes with zero ocurrances since these can 
+    ## be problematic in the following analyses
+    zero_ocurrances_genes = list(ARGs[ocurrances.sum(axis=1)==0])
+    ARGs = ARGs.drop(zero_ocurrances_genes)
+    ocurrances = ocurrances.drop(labels=zero_ocurrances_genes,axis=0)
+    ##check that the genes with zero ocurrances come from the missing samples
+    # for g in zero_ocurrances_genes:
+    #     instances_dumi = ARGs_presence.index[ARGs_presence[zero_ocurrances_genes[0]]==1]
+    #     assert all(i in missing_samples for i in instances_dumi), f"{g} has zero ocurrances and it seems to be an error..."
+
+    ## check that the ocurrances matrix is correct:
+    for g in ARGs:
+        assert ARGs_presence.loc[instances,g].sum()==ocurrances.loc[g].sum(), f"{g} count is not consistence in the ocurrances matrix and the raw data."
+
+    return ocurrances, zero_ocurrances_genes
+
 ##*********************************************************
 ##************Fuzzy clustering metrics*********************
 ##*********************************************************
 
 def partition_coefficient(u):
     """
+    Note that the function expects the variables to be ordered like :
+        [Number_of_features, Number_of_samples]
+    As the skfuzzy package...
+
     This function computes the partition coefficient (PC), as per the following
     equation:
         PC = ̲ ̲Σ̲^̲{̲N̲}̲_̲{̲i̲=̲0̲}̲ ̲Σ̲^̲{̲c̲}̲_̲{̲j̲=̲0̲}̲ ̲(̲U̲i̲j̲)̲^̲2̲ ̲
@@ -65,6 +106,10 @@ def partition_coefficient(u):
 
 def modified_partition_coefficient(PC, c):
     """
+    Note that the function expects the variables to be ordered like :
+            [Number_of_features, Number_of_samples]
+        As the skfuzzy package...
+
     This function computes the modified partition coefficient (MPC), as per the following
     equation:
         MPC = 1 - ̲ ̲_c̲__*(1-PC)
@@ -100,32 +145,36 @@ def modified_partition_coefficient(PC, c):
 def partition_entropy(u):
 
     """
-        This function computes the entropy coefficient (EC), as per the following
-        equation:
-            PE = ̲ ̲Σ̲^̲{̲N̲}̲_̲{̲i̲=̲0̲}̲ ̲Σ̲^̲{̲c̲}̲_̲{̲j̲=̲0̲}̲ (U̲i̲j̲)̲ln̲(̲U̲i̲j̲)̲ ̲
-                                N
-            with:
-                N : Number of observations
-                c : Number of centroids (prototypes)
-                U : membership score matrix
-                
-        Parameters
-        ----------
-        u : numpy.ndarray
-            Membership scores for the genes.
-    
-        Returns
-        -------
-        PE : np.float
-            Partition entropy.
-            "PE is a scalar measure of the amount of fuzziness
-            in a given U, the limitation of the classification 
-            entropy can be attributed to its apparent monotonicity 
-            and to an extent, to the heuristic nature of the rationale 
-            underlying its formulation."
-                DOI: 10.1016/0167-8655(96)00026-8
-            Minimum is better.
-        """
+    Note that the function expects the variables to be ordered like :
+            [Number_of_features, Number_of_samples]
+        As the skfuzzy package...
+
+    This function computes the entropy coefficient (EC), as per the following
+    equation:
+        PE = ̲ ̲Σ̲^̲{̲N̲}̲_̲{̲i̲=̲0̲}̲ ̲Σ̲^̲{̲c̲}̲_̲{̲j̲=̲0̲}̲ (U̲i̲j̲)̲ln̲(̲U̲i̲j̲)̲ ̲
+                            N
+        with:
+            N : Number of observations
+            c : Number of centroids (prototypes)
+            U : membership score matrix
+            
+    Parameters
+    ----------
+    u : numpy.ndarray
+        Membership scores for the genes.
+
+    Returns
+    -------
+    PE : np.float
+        Partition entropy.
+        "PE is a scalar measure of the amount of fuzziness
+        in a given U, the limitation of the classification 
+        entropy can be attributed to its apparent monotonicity 
+        and to an extent, to the heuristic nature of the rationale 
+        underlying its formulation."
+            DOI: 10.1016/0167-8655(96)00026-8
+        Minimum is better.
+    """
 
     u[u==0] = 1 ## to avoid ln(0)... the method intends this value to be zero when multiplied by the membership score of 0
 
@@ -135,6 +184,10 @@ def partition_entropy(u):
 
 def xie_beni_idx(data, cntr, u, m):
     """
+    Note that the function expects the variables to be ordered like :
+            [Number_of_features, Number_of_samples]
+        As the skfuzzy package...
+
     Reference for the method:
     doi: 10.1109/34.85677
 
@@ -192,6 +245,10 @@ def xie_beni_idx(data, cntr, u, m):
 def fuzzy_silhouette(u, data, alpha=1):
 
     """
+    Note that the function expects the variables to be ordered like :
+            [Number_of_features, Number_of_samples]
+        As the skfuzzy package...
+
     This function computes the fuzzy silhouette coefficient (EC).
     Reference for the method, qeuations, and definitions:
         doi:10.1016/j.fss.2006.07.006
@@ -232,6 +289,10 @@ def fuzzy_silhouette(u, data, alpha=1):
 
 def silhouette(u, data):
     """
+    Note that the function expects the variables to be ordered like :
+            [Number_of_features, Number_of_samples]
+        As the skfuzzy package...
+
     This function computes the silhouette (S) for all observations i
     in the data x.
     Reference for the method, qeuations, and definitions:
