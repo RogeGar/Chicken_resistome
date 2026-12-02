@@ -4,7 +4,7 @@
 @author:
 jesus.rogelio_garcia.aguirre@kcl.ac.uk
 
-V0.1
+V0.2
 
 This is intended to be the main script to perform the following task:
 
@@ -167,25 +167,32 @@ if __name__ == "__main__":
     ## analyse whether there are ARGs only present at specific locations
     
     ## look for ARGs that ended up with zero occurrances after the sample pruning
-    ARGs_zero_occurrances = data_master.T.loc[ARGs][data_master.T.loc[ARGs].sum(axis=1)==0].index
-
+    #ARGs_zero_occurrances = data_master.T.loc[ARGs][data_master.T.loc[ARGs].sum(axis=1)==0].index
+    print("Identifying genes with zero ocurrances after cleaning samples by the above criteria...")
+    ARGs_zero_occurrances = analyses.genes_conditioned_category_presence(data_master, "Timepoint",ARGs,"==0")
     ##create a new list of ARGs that are present in the current cohort
+    print(f"The displayed {len(ARGs_zero_occurrances)} will be removed from further analyses...")
+    [print(g) for g in list(ARGs_zero_occurrances)]
     ARGs_pruned = list(ARGs)
     [ARGs_pruned.remove(ARG) for ARG in ARGs_zero_occurrances]
 
+    
+
     ## identify the ARGs that are only present at one
     ## collection site
-    analyses.genes_single_category_presence(data_master, 
-                                   "Sample Collection Place", 
-                                   ARGs_pruned,
-                                   save = None)
+    analyses.genes_conditioned_category_presence(data_master, 
+                                                "Sample Collection Place", 
+                                                ARGs_pruned,
+                                                "==1",
+                                                save = None)
 
     ## identify the ARGs that are only present at one
     ## region
-    analyses.genes_single_category_presence(data_master, 
-                                    "Region", 
-                                    ARGs_pruned,
-                                    save = None)
+    analyses.genes_conditioned_category_presence(data_master, 
+                                                "Region", 
+                                                ARGs_pruned,
+                                                "==1",
+                                                save = None)
 
     # location_presence = (data_master.groupby(
     #         "Sample Collection Place", 

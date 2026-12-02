@@ -1,3 +1,13 @@
+# -*- coding: utf-8 -*-
+"""
+
+@author:
+jesus.rogelio_garcia.aguirre@kcl.ac.uk
+
+Functions automating the analyses that will be repeated for 
+different conditions. E.g., per farm level... 
+"""
+
 import numpy as np
 import pandas as pd
 import utils
@@ -7,15 +17,51 @@ import os
 import matplotlib.pyplot as plt
 
 
-def genes_single_category_presence(data_master, 
-                                   category_type, ARGs,
-                                   save = None):
+def genes_conditioned_category_presence(data_master : pandas.DataFrame, 
+                                   category_type : str, 
+                                   ARGs : list,
+                                   condition : str,
+                                   save : str = None):
+    """
+    Find the genes that comply with the condition on the specific
+    category type provided. The info is plotted and the figure and
+    csv file with the results are also saved in the provided directory,
+    if any.
+    It return a list (in the form of an Index object) with the genes
+    that comply with the provided conditions.
+
+    Parameters
+    ----------
+    data_master : pandas.DataFrame
+        Data frame containing the information for the presence/absence of the
+        genes and the requiered metadata to look for the conditions as columns.
+        The rows shall be samples.
+    category_type : str
+        The name of the column to use for the condition.
+    ARGs : list
+        The genes to use for the analysis.
+    condition : str
+        Condition to check on the provided columns.
+        E.g. if look genes that appear on only one sampling site.
+    save : str, optional
+        If a string is provided, it is going to be used as the directory 
+        to save the data in.  
+        The figures will be stored at the provided directory as ""presence-absence".png".
+        A csv file with the information as displayed in the figures will be saved as 
+        Genes_present_only_at_one-{category_type}.csv
+        default: None
+
+    Returns
+    -------
+    pandas.Index
+        The genes that comply with the supplied condition.
+    """    
 
     conditional_presence = (data_master.groupby(
                             category_type, 
                             observed=False)[ARGs].max())
-
-    ARGs_one_condition = np.array(ARGs)[conditional_presence.sum() == 1].tolist()
+    dumi_sums = conditional_presence.sum() ## this is called inside the pd.eval method
+    ARGs_one_condition = np.array(ARGs)[pd.eval(f"dumi_sums {condition}")].tolist()
     ARGs_one_condition_df = conditional_presence[ARGs_one_condition].T.sort_values(list(np.unique(data_master[category_type])), ascending=False)
 
     if not save is None:
@@ -30,13 +76,59 @@ def genes_single_category_presence(data_master,
                                 title=f"Genes Present at Only One {category_type}",
                                 save = save)
 
-    return
+    return ARGs_one_condition_df.index
 
 def fuzzy_clustering_analysis(data, samples, features,
                               fuzzy_metrics = ["MPC","PE","XBI","FS"],
                               save = None,
                               random_seed = 11):
+    """
+    Carries out the fuzzy clustering analysis. It will try with different
+    number of centres starting from to and up to the squared-root of the 
+    available samples.
+    The clustering performances using different number of centres will be 
+    assessed by four different metrics:
+    -Modified partition coefficient
+    -Partition entropy
+    -Xie-Beni index
+    -Fuzzy silhouette.
+    Then the optimal number of centres will be selected using a two-fold criteria.
+    The final result on the clustering will be delivered with the selected optimal number
+    of centres. The fuzzyfication parameter is selected using either an equation
+    proposed in the literature, or a standard value that works usually well with the
+    dimensionallity and data exted in these analyses.  
 
+    Parameters
+    ----------
+    data : pd.DataFrame
+        The presence/absence data for the analysed genes. The genes are
+        expected as columns and samples as rows.
+    samples :list/Index
+        Samples to be considered in the clustering analysis
+    features : list
+        Genes to be considered in the analysis.
+    fuzzy_metrics : list, optional
+        The metrics that will be used to assess the performances of the 
+        clustering algorithm. 
+        Default: ["MPC","PE","XBI","FS"]
+    save : str, optional
+        Directory to save the results, 
+        Default None
+    random_seed : int, optional
+        Random seed for reproducibility, 
+        Default 11
+
+    Returns
+    -------
+    best_naive : int
+        Optimal number of centres by the naive approach. 
+    smart_picks : pandas.Series
+        Series with the sorted picks for optimal number of centres
+        by the smart approach.
+    fuzzy_clustering : dict
+        Directory with the main results of the clustering algorithm
+        using the optimal number of centres.
+    """    
     ##******************************************
     ## clustering using fuzzy c-means
     ## for info about the method, refer to the 

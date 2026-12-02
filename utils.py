@@ -4,7 +4,7 @@
 @author:
 jesus.rogelio_garcia.aguirre@kcl.ac.uk
 
-Utility functions for the main analysis 
+Utility functions for the repo
 """
 
 import numpy as np
