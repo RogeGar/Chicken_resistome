@@ -169,30 +169,63 @@ if __name__ == "__main__":
     ## look for ARGs that ended up with zero occurrances after the sample pruning
     #ARGs_zero_occurrances = data_master.T.loc[ARGs][data_master.T.loc[ARGs].sum(axis=1)==0].index
     print("Identifying genes with zero ocurrances after cleaning samples by the above criteria...")
-    ARGs_zero_occurrances = analyses.genes_conditioned_category_presence(data_master, "Timepoint",ARGs,"==0")
+    ARGs_zero_occurrances = analyses.genes_conditioned_category_presence(data_master, "Timepoint",ARGs,"==0").index
     ##create a new list of ARGs that are present in the current cohort
-    print(f"The displayed {len(ARGs_zero_occurrances)} will be removed from further analyses...")
+    print(f"The displayed {len(ARGs_zero_occurrances)} genes will be removed from further analyses...")
     [print(g) for g in list(ARGs_zero_occurrances)]
     ARGs_pruned = list(ARGs)
     [ARGs_pruned.remove(ARG) for ARG in ARGs_zero_occurrances]
 
+    ## look for genes that appear only at one given 
+    ## category by timepoint, sample location, and region
+    genes_one_category = {}
+    categories = ["Timepoint",
+                  "Sample Collection Place",
+                  "Region"]
+    
+    for category in categories:
+        dumi_save_dir = os.path.join(outputs_dir,category)
+        dumi_tittle = "genes_present_at_only_one_category"    
+        analyses.genes_conditioned_category_presence(data_master, 
+                                   category, 
+                                   ARGs_pruned,
+                                   "==1",
+                                   dumi_save_dir,
+                                   dumi_tittle,
+                                   plot = True)
+
+    ## now look for genes that are present across all the 
+    ## categories by timepoint, sample location, and region
+    for category in categories:
+            dumi_save_dir = os.path.join(outputs_dir,category)
+            dumi_tittle = "genes_present_at_all_categories"    
+            analyses.genes_conditioned_category_presence(data_master, 
+                                       category, 
+                                       ARGs_pruned,
+                                       "==3",
+                                       dumi_save_dir,
+                                       dumi_tittle)
     
 
-    ## identify the ARGs that are only present at one
-    ## collection site
-    analyses.genes_conditioned_category_presence(data_master, 
-                                                "Sample Collection Place", 
-                                                ARGs_pruned,
-                                                "==1",
-                                                save = None)
 
-    ## identify the ARGs that are only present at one
-    ## region
-    analyses.genes_conditioned_category_presence(data_master, 
-                                                "Region", 
-                                                ARGs_pruned,
-                                                "==1",
-                                                save = None)
+
+
+
+    # ## identify the ARGs that are only present at one
+    # ## collection site
+    # analyses.genes_conditioned_category_presence(data_master, 
+    #                                             "Sample Collection Place", 
+    #                                             ARGs_pruned,
+    #                                             "==1",
+    #                                             save = None)
+
+    # ## identify the ARGs that are only present at one
+    # ## region
+    # analyses.genes_conditioned_category_presence(data_master, 
+    #                                             "Region", 
+    #                                             ARGs_pruned,
+    #                                             "==1",
+    #                                             save = None)
 
     # location_presence = (data_master.groupby(
     #         "Sample Collection Place", 

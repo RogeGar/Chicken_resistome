@@ -17,11 +17,13 @@ import os
 import matplotlib.pyplot as plt
 
 
-def genes_conditioned_category_presence(data_master : pandas.DataFrame, 
+def genes_conditioned_category_presence(data_master, 
                                    category_type : str, 
                                    ARGs : list,
                                    condition : str,
-                                   save : str = None):
+                                   save : str = None,
+                                   tittle: str = "Genes_present_in_the_provided_condition",
+                                   plot = False):
     """
     Find the genes that comply with the condition on the specific
     category type provided. The info is plotted and the figure and
@@ -50,10 +52,15 @@ def genes_conditioned_category_presence(data_master : pandas.DataFrame,
         A csv file with the information as displayed in the figures will be saved as 
         Genes_present_only_at_one-{category_type}.csv
         default: None
-
+    tittle : str, optional
+        Tittle to use when nameing the saved files.
+        Default: Genes_present_in_the_provided_condition
+    plot : bool, optional
+        Whether if you want to have the information plotted in a heatmap.
+        Default: False
     Returns
     -------
-    pandas.Index
+    pandas.DataFrame
         The genes that comply with the supplied condition.
     """    
 
@@ -61,22 +68,22 @@ def genes_conditioned_category_presence(data_master : pandas.DataFrame,
                             category_type, 
                             observed=False)[ARGs].max())
     dumi_sums = conditional_presence.sum() ## this is called inside the pd.eval method
-    ARGs_one_condition = np.array(ARGs)[pd.eval(f"dumi_sums {condition}")].tolist()
-    ARGs_one_condition_df = conditional_presence[ARGs_one_condition].T.sort_values(list(np.unique(data_master[category_type])), ascending=False)
+    ARGs_condition = np.array(ARGs)[pd.eval(f"dumi_sums {condition}")].tolist()
+    ARGs_condition_df = conditional_presence[ARGs_condition].T.sort_values(list(np.unique(data_master[category_type])), ascending=False)
 
     if not save is None:
         if not os.path.isdir(save):
-                os.path.mkdir(save)
-        ARGs_one_condition_df.to_csv(os.path.join(save+f"Genes_present_only_at_one-{category_type}.csv"))
+                os.mkdir(save)
+        ARGs_condition_df.to_csv(os.path.join(save,tittle+".csv"))
 
-    utils.plot_presence_absence_table(ARGs_one_condition_df, 
+    utils.plot_presence_absence_table(ARGs_condition_df, 
                                 colors = ["#f0f0f0", "#114b88"],
                                 inches_per_sample = 0.16,
                                 inches_per_column = 1.75,
-                                title=f"Genes Present at Only One {category_type}",
+                                title=tittle,
                                 save = save)
 
-    return ARGs_one_condition_df.index
+    return ARGs_condition_df
 
 def fuzzy_clustering_analysis(data, samples, features,
                               fuzzy_metrics = ["MPC","PE","XBI","FS"],
@@ -198,7 +205,7 @@ def fuzzy_clustering_analysis(data, samples, features,
 
     if not save is None:
         if not os.path.isdir(save):
-            os.path.mkdir(save)
+            os.mkdir(save)
         fuzzy_metrics_df.to_csv(os.path.join(save,"fuzzy_clustering_metrics.csv"))
         plt.savefig(os.path.join(save,"fuzzy_clustering_metrics.png"), 
                     dpi=300, bbox_inches="tight")

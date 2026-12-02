@@ -13,6 +13,7 @@ import matplotlib
 import pandas as pd
 import matplotlib.patches as mpatches
 import seaborn as sns
+import os
 
 ##__________________________
 ## only used for testing, comment/uncomment accordingly
@@ -499,7 +500,7 @@ def plot_presence_absence_table(data, colors = ["#f0f0f0", "#114b88"],
 
     plt.tight_layout()
     if not save is None:
-        plt.savefig(save+title+".png", dpi=300, bbox_inches="tight")
+        plt.savefig(os.path.join(save,title+".png"), dpi=300, bbox_inches="tight")
 
     plt.show()
     return
