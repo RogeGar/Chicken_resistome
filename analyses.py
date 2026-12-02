@@ -3,13 +3,38 @@ import pandas as pd
 import utils
 import skfuzzy as fuzz
 import seaborn as sns
+import os
+import matplotlib.pyplot as plt
 
 
+def genes_single_category_presence(data_master, 
+                                   category_type, ARGs,
+                                   save = None):
 
+    conditional_presence = (data_master.groupby(
+                            category_type, 
+                            observed=False)[ARGs].max())
 
+    ARGs_one_condition = np.array(ARGs)[conditional_presence.sum() == 1].tolist()
+    ARGs_one_condition_df = conditional_presence[ARGs_one_condition].T.sort_values(list(np.unique(data_master[category_type])), ascending=False)
+
+    if not save is None:
+        if not os.path.isdir(save):
+                os.path.mkdir(save)
+        ARGs_one_condition_df.to_csv(os.path.join(save+f"Genes_present_only_at_one-{category_type}.csv"))
+
+    utils.plot_presence_absence_table(ARGs_one_condition_df, 
+                                colors = ["#f0f0f0", "#114b88"],
+                                inches_per_sample = 0.16,
+                                inches_per_column = 1.75,
+                                title=f"Genes Present at Only One {category_type}",
+                                save = save)
+
+    return
 
 def fuzzy_clustering_analysis(data, samples, features,
                               fuzzy_metrics = ["MPC","PE","XBI","FS"],
+                              save = None,
                               random_seed = 11):
 
     ##******************************************
@@ -79,6 +104,14 @@ def fuzzy_clustering_analysis(data, samples, features,
     ## visualise the tested metrics for the different number of centres
     sns.lineplot(data=fuzzy_metrics_df)
 
+    if not save is None:
+        if not os.path.isdir(save):
+            os.path.mkdir(save)
+        fuzzy_metrics_df.to_csv(os.path.join(save,"fuzzy_clustering_metrics.csv"))
+        plt.savefig(os.path.join(save,"fuzzy_clustering_metrics.png"), 
+                    dpi=300, bbox_inches="tight")
+        plt.show()
+
     ## fiding the best number of centres by the metrics
     best_naive = utils.naive_assessment(fuzzy_metrics_df, 
                                         max_metrics=["MPC","FS"], 
@@ -86,7 +119,11 @@ def fuzzy_clustering_analysis(data, samples, features,
                                         max_clusters = True)
     smart_picks = utils.smart_assessment(fuzzy_metrics_df, 
                                             minimise=["PE","XBI"])
-    
+
+    if best_naive in list(smart_picks[:3]):
+        c = best_naive
+    else:
+        c = int(smart_picks[0])
     
     print(f"Computing clusters with best c, c={c}")
     cntr, u, u0, d, jm, p, fpc = fuzz.cluster.cmeans(
@@ -97,9 +134,14 @@ def fuzzy_clustering_analysis(data, samples, features,
                 maxiter=1000, 
                 seed=random_seed)
 
-    ## treshold for the membership value to count a gene as
-    ## part of that cluster
-    membership_treshold = 0.75
+    fuzzy_clustering = {
+        "Number of clusters" : c,
+        "Prototypes" : cntr,
+        "Membership scores" : u,
+        "Data as used" : dumi_fuzzy
+    }
+
+    return best_naive, smart_picks, fuzzy_clustering
 
 
 

@@ -11,6 +11,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib
 import pandas as pd
+import matplotlib.patches as mpatches
+import seaborn as sns
 
 ##__________________________
 ## only used for testing, comment/uncomment accordingly
@@ -448,6 +450,59 @@ def smart_assessment(metrics, minimise=["PE","XBI"]):
 ##*********************************************************
 ##***********Visualisation functions***********************
 ##*********************************************************
+
+def plot_presence_absence_table(data, colors = ["#f0f0f0", "#114b88"],
+                                inches_per_sample = 0.16,
+                                inches_per_column = 1.75,
+                                title="presence-absence",
+                                save = None):
+    
+
+    # about 0.16 inches per sample are needed to be able to add the labels
+    hight = int(len(data)*inches_per_sample)
+    width = int(data.shape[-1] * inches_per_column)
+    fig, ax = plt.subplots(figsize=(width, hight))
+
+    sns.heatmap(
+        data,
+        ax=ax,
+        cmap=colors,
+        cbar=False,
+        linewidths=0.5,
+        linecolor="white",
+        yticklabels=1  # Force Seaborn to draw every single label
+    )
+
+
+
+    # style all y-axis labels so they fit cleanly
+    ax.tick_params(axis="y", labelsize=7, length=2, pad=2)
+    plt.yticks(rotation=0)
+
+    # move x-axis labels to the top so they are visible from the start
+    ax.xaxis.tick_top()
+    ax.xaxis.set_label_position("top")
+    ax.tick_params(axis="x", labelsize=10)
+
+    # Add a clean legend above the plot
+    legend_handles = [
+        mpatches.Patch(color=colors[1], label="Present (1)"),
+        mpatches.Patch(color=colors[0], label="Absent (0)")
+    ]
+    ax.legend(
+        handles=legend_handles,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.03),
+        ncol=2,
+        frameon=False
+    )
+
+    plt.tight_layout()
+    if not save is None:
+        plt.savefig(save+title+".png", dpi=300, bbox_inches="tight")
+
+    plt.show()
+    return
 
 def plot_by_fuzzy_cluster(t_points, data, c, membership_treshold, u, cntr,
                           title="Longitudinal gene trajectories by fuzzy membership",

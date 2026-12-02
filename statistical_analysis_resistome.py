@@ -112,7 +112,7 @@ if __name__ == "__main__":
         for antib in rare_resistance:
             resistant_samples = list(metadata[metadata[antib] == "R"].index)
 
-            matching_rare_ARGs = np.array(rare_ARGs)[(ARGs_presence.loc[resistant_samples,extremelly_rare_ARGs].sum(axis=0)>0).values].tolist()
+            matching_rare_ARGs = np.array(rare_ARGs)[(ARGs_presence.loc[resistant_samples,rare_ARGs].sum(axis=0)>0).values].tolist()
 
             for ARG in matching_rare_ARGs:
                 comb = ARG + "/" + antib
@@ -173,20 +173,40 @@ if __name__ == "__main__":
     ARGs_pruned = list(ARGs)
     [ARGs_pruned.remove(ARG) for ARG in ARGs_zero_occurrances]
 
-    location_presence = (data_master.groupby(
-            "Sample Collection Place", 
-            observed=False)[ARGs_pruned].max())
-    
-    ARGs_one_location = np.array(ARGs_pruned)[location_presence.sum() == 1].tolist()
+    ## identify the ARGs that are only present at one
+    ## collection site
+    analyses.genes_single_category_presence(data_master, 
+                                   "Sample Collection Place", 
+                                   ARGs_pruned,
+                                   save = None)
 
-    region_presence = (data_master.groupby(
-                "Region", 
-                observed=False)[ARGs_pruned].max())
-    ARGs_one_region = np.array(ARGs_pruned)[region_presence.sum() == 1].tolist()
+    ## identify the ARGs that are only present at one
+    ## region
+    analyses.genes_single_category_presence(data_master, 
+                                    "Region", 
+                                    ARGs_pruned,
+                                    save = None)
+
+    # location_presence = (data_master.groupby(
+    #         "Sample Collection Place", 
+    #         observed=False)[ARGs_pruned].max())
     
-    
-    prev_per_time = data_master.groupby("Timepoint")[ARGs].mean()
-    prev_per_loc = data_master.groupby("Sample Collection Place")[ARGs].mean()
+    # ARGs_one_location = np.array(ARGs_pruned)[location_presence.sum() == 1].tolist()
+    # ARGs_one_location_df = location_presence[ARGs_one_location].T.sort_values(list(np.unique(data_master["Sample Collection Place"])), ascending=False)
+    # utils.plot_presence_absence_table(ARGs_one_location_df)
+
+    # region_presence = (data_master.groupby(
+    #             "Region", 
+    #             observed=False)[ARGs_pruned].max())
+    # ARGs_one_region = np.array(ARGs_pruned)[region_presence.sum() == 1].tolist()
+    # ARGs_one_region_df = region_presence[ARGs_one_region].T.sort_values(list(np.unique(data_master["Region"])), ascending=False)
+    # utils.plot_presence_absence_table(ARGs_one_region_df)
+
+
+    # prev_per_time = data_master.groupby("Timepoint")[ARGs].mean()
+    # prev_per_loc = data_master.groupby("Sample Collection Place")[ARGs].mean()
+
+
 
 
 
