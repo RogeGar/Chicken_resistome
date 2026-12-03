@@ -78,6 +78,8 @@ def calc_dumi_terms(pa_df, gene_names,
 
     if not out_directory is None:
         # save Cij_df to the out_directory as a csv file
+        if not os.path.isdir(out_directory):
+            os.mkdir(out_directory)
         dir_dumi = os.path.join(out_directory,'GeneCoOcurrance_outputs')
         cij_dir=os.path.join(dir_dumi,'gene_co-occurrence_count.csv')
         
@@ -87,7 +89,7 @@ def calc_dumi_terms(pa_df, gene_names,
     
     return E_g, Cij_df, N
 
-def phi_coefficient(E_g, Cij_df, N, gene_names):
+def phi_coefficient(E_g, Cij_df, N, gene_names, out_directory=None):
     """
     computes the phi coefficient as 
     phi_coeficient_ij = ______(̲N̲*̲C̲i̲j̲ ̲-̲ ̲E̲i̲*̲E̲j̲)̲______
@@ -137,6 +139,101 @@ def phi_coefficient(E_g, Cij_df, N, gene_names):
 
     phi_inv_df = pd.DataFrame(phi_inv,index=gene_names,columns=gene_names, dtype=float)
 
+    if not out_directory is None:
+        # save phi_df and phi_inv to the out_directory as a csv file
+        if not os.path.isdir(out_directory):
+            os.mkdir(out_directory)
+        dir_dumi = os.path.join(out_directory,'GeneCoOcurrance_outputs')
+        if not os.path.isdir(dir_dumi):
+                    os.mkdir(dir_dumi)
+        phi_df.to_csv(os.path.join(dir_dumi,'genes_phi_correlation_score.csv'))
+        phi_inv_df.to_csv(os.path.join(dir_dumi,'genes_phi_correlation_score_inverse.csv'))
     return phi_df, phi_inv_df
 
+def partial_correlation(pa_df, gene_names, 
+                       out_directory=None, verbose=False):
+    """
+    This function computes the partial correlation matrix Wij.
 
+    Parameters
+    ----------
+    pa_df : pandas.DataFrame
+        Data frame with the presence/absence of genes,
+        with N samples as rows, and G genes as columns. 
+    gene_names : list
+        List with the name of the genes to consider in the analysis.
+    out_directory : str, optional
+        Directory to save the output dataframes as csv files. 
+        The default is None.
+    verbose : bool, optional
+        Whether you want to receive info on the progress of the script. 
+        The default is False.
+
+    Returns
+    -------
+    Wij : pandas.DataFrame
+        DataFrame with the partial corralation matrix 
+        gene-pairwise
+    """    
+    
+    E_g, Cij_df, N = calc_dumi_terms(pa_df, gene_names)
+
+    phi_df, phi_inv_df = phi_coefficient(E_g, Cij_df, N, gene_names)
+
+    dumi_diag = phi_inv_df.values.diagonal()
+    dumi_i = np.tile(dumi_diag[:, None], (1, len(dumi_diag)))
+    dumi_j = dumi_i.T
+
+    dumi = -1 *  phi_inv_df.values / (np.sqrt(dumi_i * dumi_j +1e-9))
+    Wij = pd.DataFrame(dumi, columns = gene_names, index= gene_names)
+    if not out_directory is None:
+        # save Wij a csv file
+        if not os.path.isdir(out_directory):
+            os.mkdir(out_directory)
+        Wij.to_csv(os.path.join(out_directory,'partial_correlation_matrix.csv'))
+
+        
+    return Wij
+
+
+def calc_mrs(Wij_df):
+    """
+    Finds the gene that has the strongest partial correlation
+    to each other gene.
+
+    Parameters
+    ----------
+    Wij : pandas.DataFrame
+        DataFrame with the partial corralation matrix 
+        gene-pairwise
+
+    Returns
+    -------
+    network_list : list
+        List with the information for the maximum correlated genes for
+        each gene.
+    """    
+
+    network_list = []
+
+    gene_names = Wij_df.index
+
+    for gene in gene_names:
+
+        associations = Wij_df.loc[gene].drop(
+            labels=gene
+        )
+
+        associations = associations.dropna()
+
+        target = associations.idxmax()
+
+        value = associations.loc[target]
+
+        network_list.append([
+            gene,
+            target,
+            value
+        ])
+
+    return network_list

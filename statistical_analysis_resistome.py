@@ -195,9 +195,12 @@ if __name__ == "__main__":
                                    plot = True)
         genes_one_category.update({category : ARGs_condition_df})
         del ARGs_condition_df, dumi_save_dir
-
+    ##__________________________________________________________________________________________________________________________
+    ##__________________________________________________________________________________________________________________________
     ## now look for genes that are present across all the 
     ## categories by timepoint, sample location, and region
+    ## and perform the fuzzy clustering of genes using their prevalence
+    ## at different levels.
     print("The data will be analysed at 'Timepoint', ''Sample Collection Place'', and 'Region' level.")
     print("The presence, prevalence, and fuzzy clustering by the categories in these levels will be perform")
     print("and  the results on these analyses will be saved in folders for each level at:")
@@ -229,6 +232,24 @@ if __name__ == "__main__":
         
 
         del ARGs_condition_df, dumi_save_dir
+
+    ##__________________________________________________________________________________________________________________________
+    ##__________________________________________________________________________________________________________________________
+    ## now look for genes that are present across all the 
+    ## categories by timepoint, sample location, and region
+    
+
+
+
+
+
+
+
+
+
+
+
+    
     # ## identify the ARGs that are only present at one
     # ## collection site
     # analyses.genes_conditioned_category_presence(data_master, 
