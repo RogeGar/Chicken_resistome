@@ -98,7 +98,7 @@ if __name__ == "__main__":
     print("Analysing prevalence in general...")
     prevalence_general = ARGs_presence.mean(axis=0)
 
-    rare_treshold = 0.01 # present in less than 0.5% of samples
+    rare_treshold = 0.01 # present in less than 1% of samples
     rare_ARGs = list(ARGs[prevalence_general < rare_treshold])
 
     ## checking the distribution of AMR per antibiotic
@@ -182,35 +182,58 @@ if __name__ == "__main__":
     categories = ["Timepoint",
                   "Sample Collection Place",
                   "Region"]
-    
+    genes_all_categories = {}
     for category in categories:
         dumi_save_dir = os.path.join(outputs_dir,category)
         dumi_tittle = "genes_present_at_only_one_category"    
-        analyses.genes_conditioned_category_presence(data_master, 
+        ARGs_condition_df = analyses.genes_conditioned_category_presence(data_master, 
                                    category, 
                                    ARGs_pruned,
                                    "==1",
                                    dumi_save_dir,
                                    dumi_tittle,
                                    plot = True)
+        genes_one_category.update({category : ARGs_condition_df})
+        del ARGs_condition_df, dumi_save_dir
 
     ## now look for genes that are present across all the 
     ## categories by timepoint, sample location, and region
     for category in categories:
-            dumi_save_dir = os.path.join(outputs_dir,category)
-            dumi_tittle = "genes_present_at_all_categories"    
-            analyses.genes_conditioned_category_presence(data_master, 
-                                       category, 
-                                       ARGs_pruned,
-                                       "==3",
-                                       dumi_save_dir,
-                                       dumi_tittle)
-    
+        dumi_save_dir = os.path.join(outputs_dir,category)
+        dumi_tittle = "genes_present_at_all_categories"    
+        ARGs_condition_df = analyses.genes_conditioned_category_presence(data_master, 
+                                    category, 
+                                    ARGs_pruned,
+                                    f"=={len(np.unique(data_master[category]))}",
+                                    dumi_save_dir,
+                                    dumi_tittle)
+        genes_all_categories.update({category : ARGs_condition_df})
 
+        ## analyse prevalence and fuzzy clustering
+        prev_per_category = data_master.groupby(category)[ARGs_pruned].mean().T
 
+        best_naive, smart_picks, fuzzy_clustering_results = analyses.fuzzy_clustering_analysis(prev_per_category, 
+                                                                                       ARGs_pruned, 
+                                                                                       list(prev_per_category.columns),
+                                                                                       fuzzy_metrics = ["MPC","PE","XBI","FS"],
+                                                                                       save = dumi_save_dir,
+                                                                                       tittle = f"by_{category}",
+                                                                                       random_seed = random_seed)
 
+        
+        membership_treshold = 0.8
+        dumi_y_label = "Standardised prevalence"
+        utils.plot_by_fuzzy_cluster(t_points=list(prev_per_category.columns), 
+                                    data=fuzzy_clustering_results["Data as used"].T, 
+                                    c=fuzzy_clustering_results["Number of clusters"], 
+                                    membership_treshold=membership_treshold, 
+                                    u=fuzzy_clustering_results["Membership scores"], 
+                                    cntr=fuzzy_clustering_results["Prototypes"],
+                                    title=f"Fuzzy Clustering By {category}", y_label = dumi_y_label, x_label = category, 
+                                    plot_centroids = True,
+                                    save=dumi_save_dir)
 
-
+        del ARGs_condition_df, dumi_save_dir
     # ## identify the ARGs that are only present at one
     # ## collection site
     # analyses.genes_conditioned_category_presence(data_master, 

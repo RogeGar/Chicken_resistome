@@ -76,19 +76,42 @@ def genes_conditioned_category_presence(data_master,
                 os.mkdir(save)
         ARGs_condition_df.to_csv(os.path.join(save,tittle+".csv"))
 
-    utils.plot_presence_absence_table(ARGs_condition_df, 
-                                colors = ["#f0f0f0", "#114b88"],
-                                inches_per_sample = 0.16,
-                                inches_per_column = 1.75,
-                                title=tittle,
-                                save = save)
+    if plot:
+        utils.plot_presence_absence_table(ARGs_condition_df, 
+                                    colors = ["#f0f0f0", "#114b88"],
+                                    inches_per_sample = 0.16,
+                                    inches_per_column = 1.75,
+                                    title=tittle,
+                                    save = save)
 
     return ARGs_condition_df
 
+def analyse_prevalence(data_master, condition : str, 
+                       genes : list, fuzzy_clustering : bool = False,
+                       fuzzy_metrics = ["MPC","PE","XBI","FS"],
+                       random_seed = 11, save : str = None, 
+                       tittle : str = "prevalence_analysis"):
+
+    prevalence = data_master.groupby(condition)[genes].mean().T
+
+    if not save is None:
+        if not os.path.isdir(save):
+                os.mkdir(save)
+        prevalence.to_csv(os.path.join(save,tittle+".csv"))
+
+    if fuzzy_clustering:
+         best_naive, smart_picks, clustering_results = fuzzy_clustering_analysis(dumi_fuzzy, genes, 
+                                                                               list(prevalence.columns),
+                                                                               fuzzy_metrics,
+                                                                               random_seed)
+
+    return
+
 def fuzzy_clustering_analysis(data, samples, features,
-                              fuzzy_metrics = ["MPC","PE","XBI","FS"],
-                              save = None,
-                              random_seed = 11):
+                              fuzzy_metrics : list = ["MPC","PE","XBI","FS"],
+                              save : str = None,
+                              tittle : str = "analysis",
+                              random_seed : int = 11):
     """
     Carries out the fuzzy clustering analysis. It will try with different
     number of centres starting from to and up to the squared-root of the 
@@ -121,6 +144,10 @@ def fuzzy_clustering_analysis(data, samples, features,
     save : str, optional
         Directory to save the results, 
         Default None
+    tittle : str, optional
+        Name to use when saving the files. The name will be complementary to
+        standard naming convention to facilitate identifying the files.
+        Default : "analysis"
     random_seed : int, optional
         Random seed for reproducibility, 
         Default 11
@@ -142,7 +169,7 @@ def fuzzy_clustering_analysis(data, samples, features,
     ## original paper (DOI: 10.1109/FUZZ.2002.1005026)
     ## *****************************************
     ## standardise accross time points (so, per gene)
-    dumi_std = np.apply_along_axis(utils.standardisation, 0, data)
+    dumi_std = np.apply_along_axis(utils.standardisation, 1, data)
     data_std = pd.DataFrame(dumi_std,index=samples,columns=features)
     del dumi_std
 
@@ -206,8 +233,8 @@ def fuzzy_clustering_analysis(data, samples, features,
     if not save is None:
         if not os.path.isdir(save):
             os.mkdir(save)
-        fuzzy_metrics_df.to_csv(os.path.join(save,"fuzzy_clustering_metrics.csv"))
-        plt.savefig(os.path.join(save,"fuzzy_clustering_metrics.png"), 
+        fuzzy_metrics_df.to_csv(os.path.join(save,f"fuzzy_clustering_{tittle}_metrics.csv"))
+        plt.savefig(os.path.join(save,f"fuzzy_clustering_{tittle}_metrics.png"), 
                     dpi=300, bbox_inches="tight")
         plt.show()
 
@@ -219,10 +246,10 @@ def fuzzy_clustering_analysis(data, samples, features,
     smart_picks = utils.smart_assessment(fuzzy_metrics_df, 
                                             minimise=["PE","XBI"])
 
-    if best_naive in list(smart_picks[:3]):
-        c = best_naive
+    if best_naive in list(smart_picks.iloc[:3].index):
+        c = int(best_naive)
     else:
-        c = int(smart_picks[0])
+        c = int(smart_picks.index[0])
     
     print(f"Computing clusters with best c, c={c}")
     cntr, u, u0, d, jm, p, fpc = fuzz.cluster.cmeans(
@@ -239,7 +266,13 @@ def fuzzy_clustering_analysis(data, samples, features,
         "Membership scores" : u,
         "Data as used" : dumi_fuzzy
     }
-
+    if not save is None:
+        if not os.path.isdir(save):
+            os.mkdir(save)
+        dumi_clusters = [f"cluster_{cl}" for cl in range(1,c+1)]
+        pd.DataFrame(u.T,index=data.index,columns=dumi_clusters).to_csv(os.path.join(save,f"{tittle}_membership_scores.csv"))
+        pd.DataFrame(cntr,index = dumi_clusters, columns=data.columns).to_csv(os.path.join(save,f"{tittle}_prototypes_for_fuzzy_clusters.csv"))
+        
     return best_naive, smart_picks, fuzzy_clustering
 
 

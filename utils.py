@@ -506,10 +506,11 @@ def plot_presence_absence_table(data, colors = ["#f0f0f0", "#114b88"],
     return
 
 def plot_by_fuzzy_cluster(t_points, data, c, membership_treshold, u, cntr,
-                          title="Longitudinal gene trajectories by fuzzy membership",
-                          y_label = "Gene prevalence",
-                          plot_centroids = False,
-                          save=None):
+                          title : str ="Longitudinal gene trajectories by fuzzy membership",
+                          y_label : str = "Gene prevalence",
+                          x_label : str = "Categories",
+                          plot_centroids : bool = False,
+                          save: str = None):
     
     """
 
@@ -600,10 +601,11 @@ def plot_by_fuzzy_cluster(t_points, data, c, membership_treshold, u, cntr,
             )
         
         ax.set_title(f'Cluster {c_idx + 1} (n={len(sorted_idxs)})')
-        ax.set_xlabel('Time point')
+        ax.set_xlabel(x_label)
         ax.grid(True, linestyle=':', alpha=0.5)
         if c_idx == 0:
             ax.set_ylabel(y_label)
+            ax.tick_params(axis="y", rotation=90)
 
     ## add shared colourbar for membership scores
     sm = matplotlib.cm.ScalarMappable(cmap=cmap, norm=norm)
@@ -612,8 +614,9 @@ def plot_by_fuzzy_cluster(t_points, data, c, membership_treshold, u, cntr,
     cbar.set_label('Membership Score ($u_{ij}$)', fontsize=11)
 
     plt.suptitle(title, fontsize=24, y=1.03)
+    
     if not save is None:
-        plt.savefig(save+title+".png", dpi=300, bbox_inches="tight")
+        plt.savefig(os.path.join(save,title+".png"), dpi=300, bbox_inches="tight")
 
     plt.show()
     return
