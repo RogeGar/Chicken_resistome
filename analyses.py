@@ -90,7 +90,50 @@ def analyse_prevalence(data_master, condition : str,
                        genes : list, fuzzy_clustering : bool = False,
                        fuzzy_metrics = ["MPC","PE","XBI","FS"],
                        random_seed = 11, save : str = None, 
-                       tittle : str = "prevalence_analysis"):
+                       tittle : str = "prevalence_analysis",
+                       membership_treshold = 0.8):
+    """
+    This functions automates the analyses of the rpevalence of genes
+    per level (e.t. Timepoint level), and carries out the fuzzy 
+    (c-means) clustering with the standardised prevalence by level.
+
+    Parameters
+    ----------
+    data_master : pandas.DataFrame
+            Data frame containing the information for the presence/absence of the
+            genes and the requiered metadata to look for the conditions as columns.
+            The rows shall be samples.
+    condition : str
+        The category (level) of data at wich the analysis will be perform.
+    genes : list
+        Genes to be accounted for in the analysis.
+    fuzzy_clustering : bool, optional
+        Whether to carry out the fuzzy clustering with the standardised
+        prevalence data.
+    fuzzy_metrics : list, optional
+        The metrics to assess the fittness of the clustering.
+        Default ["MPC","PE","XBI","FS"]
+    random_seed : int, optional
+        Random seed for reproducibility, 
+        Default 11
+    save : str, optional
+        Directory to save the results to. If none, the results are not saved. 
+        Default None
+    tittle : str, optional
+        A string that is used to complement the name of some files for the 
+        data, if it is saved.
+        Default "prevalence_analysis"
+    membership_treshold : float, optional
+        The treshold to gardcluster the samples (genes) using their membership
+        score. This is only used for the figures, it does not affect the clustering
+        algorithm, nor anything else. 
+        Default 0.8
+
+    Returns
+    -------
+    If fuzzy_clustering is True, it returns "fuzzy_clustering_results"
+    which is a dict containing the main results of the clustering analysis.
+    """    
 
     prevalence = data_master.groupby(condition)[genes].mean().T
 
@@ -100,12 +143,29 @@ def analyse_prevalence(data_master, condition : str,
         prevalence.to_csv(os.path.join(save,tittle+".csv"))
 
     if fuzzy_clustering:
-         best_naive, smart_picks, clustering_results = fuzzy_clustering_analysis(dumi_fuzzy, genes, 
-                                                                               list(prevalence.columns),
-                                                                               fuzzy_metrics,
-                                                                               random_seed)
+        best_naive, smart_picks, fuzzy_clustering_results = fuzzy_clustering_analysis(prevalence, 
+                                                                                    genes, 
+                                                                                    list(prevalence.columns),
+                                                                                    fuzzy_metrics, save,
+                                                                                    tittle = f"by_{condition}",
+                                                                                    random_seed = random_seed)
+         
+                 
+        dumi_y_label = "Standardised prevalence"
+        utils.plot_by_fuzzy_cluster(t_points=list(prevalence.columns), 
+                                    data=fuzzy_clustering_results["Data as used"].T, 
+                                    c=fuzzy_clustering_results["Number of clusters"], 
+                                    membership_treshold=membership_treshold, 
+                                    u=fuzzy_clustering_results["Membership scores"], 
+                                    cntr=fuzzy_clustering_results["Prototypes"],
+                                    title=f"Fuzzy Clustering By {condition}", y_label = dumi_y_label, x_label = condition, 
+                                    plot_centroids = True,
+                                    save=save)
 
-    return
+    else:
+        return
+
+    return fuzzy_clustering_results
 
 def fuzzy_clustering_analysis(data, samples, features,
                               fuzzy_metrics : list = ["MPC","PE","XBI","FS"],
@@ -270,8 +330,8 @@ def fuzzy_clustering_analysis(data, samples, features,
         if not os.path.isdir(save):
             os.mkdir(save)
         dumi_clusters = [f"cluster_{cl}" for cl in range(1,c+1)]
-        pd.DataFrame(u.T,index=data.index,columns=dumi_clusters).to_csv(os.path.join(save,f"{tittle}_membership_scores.csv"))
-        pd.DataFrame(cntr,index = dumi_clusters, columns=data.columns).to_csv(os.path.join(save,f"{tittle}_prototypes_for_fuzzy_clusters.csv"))
+        pd.DataFrame(u.T,index=data.index,columns=dumi_clusters).to_csv(os.path.join(save,f"membership_scores_{tittle}.csv"))
+        pd.DataFrame(cntr,index = dumi_clusters, columns=data.columns).to_csv(os.path.join(save,f"prototypes_for_fuzzy_clusters_{tittle}.csv"))
         
     return best_naive, smart_picks, fuzzy_clustering
 

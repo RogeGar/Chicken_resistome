@@ -198,9 +198,17 @@ if __name__ == "__main__":
 
     ## now look for genes that are present across all the 
     ## categories by timepoint, sample location, and region
+    print("The data will be analysed at 'Timepoint', ''Sample Collection Place'', and 'Region' level.")
+    print("The presence, prevalence, and fuzzy clustering by the categories in these levels will be perform")
+    print("and  the results on these analyses will be saved in folders for each level at:")
+    print(outputs_dir,"\n")
+    print("The fuzzy analysis will use the arbitrary treshold of 0.8 for 'hard clustering' for the figures")
+    
     for category in categories:
         dumi_save_dir = os.path.join(outputs_dir,category)
-        dumi_tittle = "genes_present_at_all_categories"    
+        dumi_tittle = "genes_present_at_all_categories"   
+        ## this part looks for genes that are present in all the categories
+        ## at each analysed level 
         ARGs_condition_df = analyses.genes_conditioned_category_presence(data_master, 
                                     category, 
                                     ARGs_pruned,
@@ -210,28 +218,15 @@ if __name__ == "__main__":
         genes_all_categories.update({category : ARGs_condition_df})
 
         ## analyse prevalence and fuzzy clustering
-        prev_per_category = data_master.groupby(category)[ARGs_pruned].mean().T
-
-        best_naive, smart_picks, fuzzy_clustering_results = analyses.fuzzy_clustering_analysis(prev_per_category, 
-                                                                                       ARGs_pruned, 
-                                                                                       list(prev_per_category.columns),
-                                                                                       fuzzy_metrics = ["MPC","PE","XBI","FS"],
-                                                                                       save = dumi_save_dir,
-                                                                                       tittle = f"by_{category}",
-                                                                                       random_seed = random_seed)
-
-        
         membership_treshold = 0.8
-        dumi_y_label = "Standardised prevalence"
-        utils.plot_by_fuzzy_cluster(t_points=list(prev_per_category.columns), 
-                                    data=fuzzy_clustering_results["Data as used"].T, 
-                                    c=fuzzy_clustering_results["Number of clusters"], 
-                                    membership_treshold=membership_treshold, 
-                                    u=fuzzy_clustering_results["Membership scores"], 
-                                    cntr=fuzzy_clustering_results["Prototypes"],
-                                    title=f"Fuzzy Clustering By {category}", y_label = dumi_y_label, x_label = category, 
-                                    plot_centroids = True,
-                                    save=dumi_save_dir)
+        fuzzy_clustering_results = analyses.analyse_prevalence(data_master, category, 
+                                                            ARGs_pruned, fuzzy_clustering = True,
+                                                            fuzzy_metrics = ["MPC","PE","XBI","FS"],
+                                                            random_seed = random_seed, save = dumi_save_dir, 
+                                                            tittle = f"prevalence_by_{category}",
+                                                            membership_treshold = membership_treshold)
+        
+        
 
         del ARGs_condition_df, dumi_save_dir
     # ## identify the ARGs that are only present at one
