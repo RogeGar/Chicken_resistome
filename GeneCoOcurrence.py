@@ -178,11 +178,17 @@ def phi_coefficient(E_g, Cij_df, N, gene_names,
     ## **********
     ## first method for the inverse: eigen value-based pseudoinverse
     eigenvalues, eigenvectors = np.linalg.eigh(phi)
-    
-    tol = max(phi.shape) * np.finfo(float).eps * max(abs(eigenvalues))
+    ## tol is the numerical tolerance for which the eigenvalues will be
+    ## disregarded (set to zero). This should depend on the size of the matrix,
+    ## the numerical precision of numpy, and the relative values for the eigen values
+    ## so:size of the matrix  numpy precision     value relative to the eigen values scale
+    tol = len(phi) * np.finfo(float).eps * max(abs(eigenvalues))
     inverse_eigenvalues = np.zeros_like(eigenvalues)
+    ## only the eigen values above the tolerance treshold will be 
+    ## used for the pseudo inverse computation, lower will be set to zero
+    ## to avoind super small values exploding to large values in the 
+    ## inverse of eigenvalues
     valid = eigenvalues > tol
-
     inverse_eigenvalues[valid] = 1 / eigenvalues[valid]
 
     phi_inv_eigen = np.matmul((eigenvectors * inverse_eigenvalues),eigenvectors.T)
@@ -321,3 +327,9 @@ def calc_mrs(Wij_df, top_correlated = 3):
         top_genes.loc[gene] = ", ".join(list(partial_corr.sort_values(ascending=False).iloc[:top_correlated].index))       
 
     return network_list, top_genes
+
+def associated_genes_in_agreement(Wij_df, top_correlated = 3):
+
+
+
+    return 
